@@ -594,7 +594,9 @@ async function getSupa(){
   if(!C.SUPABASE_URL||!C.SUPABASE_KEY||/PEGA_AQUI/.test(C.SUPABASE_KEY)||!window.supabase)return null;
   return window.supabase.createClient(C.SUPABASE_URL,C.SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
 }
-const toEmail=u=>{u=String(u||'').trim().toLowerCase().replace(/\s+/g,'');return u.includes('@')?u:u+'@agenda-sg.com'};
+const userNorm=u=>String(u||'').trim().toLowerCase().replace(/\s+/g,'');
+const DOMS=['gmail.com','agenda-sg.com'];
+const toEmails=u=>{u=userNorm(u);return u.includes('@')?[u]:DOMS.map(d=>u+'@'+d)};
 function loginUI(sb){
   return new Promise(ok=>{
     const r=document.createElement('div');r.id='login';
@@ -606,7 +608,7 @@ function loginUI(sb){
     r.querySelector('#lgLogo').innerHTML=brandHTML('Sandra García');
     const f=r.querySelector('form'),er=r.querySelector('.lgerr'),b=f.querySelector('button');
     f.addEventListener('submit',async e=>{e.preventDefault();er.textContent='';b.disabled=true;
-      const {error}=await sb.auth.signInWithPassword({email:toEmail(f.email.value),password:f.password.value});
+      let error=null;for(const em of toEmails(f.email.value)){({error}=await sb.auth.signInWithPassword({email:em,password:f.password.value}));if(!error)break;if(!/invalid/i.test(error.message))break}
       b.disabled=false;
       if(error){er.textContent=/invalid/i.test(error.message)?'Usuario o contraseña incorrectos.':'No se pudo entrar: '+error.message;return}
       r.remove();ok();
@@ -616,6 +618,7 @@ function loginUI(sb){
 }
 async function boot(){
   renderTabs();renderMain();
+  try{if(!S.config||!S.config.centro)S.config={...defaultConfig(),...(S.config||{})};setBrand()}catch(_){}
   const sb=await getSupa();
   if(sb){
     window._sb=sb;
