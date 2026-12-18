@@ -9,6 +9,8 @@
 // Pega aquí la clave PÚBLICA (anon / publishable). NUNCA la "service_role" ni la contraseña de la base de datos.
 window.APP_CONFIG = {
   SUPABASE_URL: "https://emcxthigvhywpbwamqzx.supabase.co",
+  // Usuarios con permisos de administrador (la parte antes del @ del correo). No piden contraseña para borrar ni para ver teléfonos.
+  ADMIN_USERS: ["administrador"],
   SUPABASE_KEY: "sb_publishable_QJ-O5A8NF0OE3QB_jQ_8kg_ZTP26myl"
 };
 </script>
@@ -644,7 +646,8 @@ async function boot(){
   if(sb){
     window._sb=sb;
     let {data}=await sb.auth.getSession();
-    if(!data.session)await loginUI(sb);
+    if(!data.session){await loginUI(sb);({data}=await sb.auth.getSession())}
+    try{const em=String((data.session&&data.session.user&&data.session.user.email)||'').toLowerCase().split('@')[0];IS_ADMIN=(window.APP_CONFIG.ADMIN_USERS||[]).map(x=>String(x).toLowerCase()).includes(em);phoneUI()}catch(_){}
     sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')location.reload()});
     backend=supaBackend(sb);S.mode='db';
   }else{
@@ -1499,25 +1502,27 @@ function openModal(html){
 }
 function closeModal(){const r=$('#modal-root');r.innerHTML='';r.oninput=null;r.onchange=null}
 function showErr(m){const e=$('#m-err');if(e){e.textContent=m;e.hidden=false}}
-let phoneUntil=0,phoneT=0;
-const phoneOK=()=>Date.now()<phoneUntil;
+let phoneUntil=0,phoneT=0,IS_ADMIN=false;
+const phoneOK=()=>IS_ADMIN||Date.now()<phoneUntil;
 const PHONE_MASK='••• ••• ••••';
 const tel=v=>v?(phoneOK()?String(v):PHONE_MASK):'';
 const telAttrs=()=>`type="${phoneOK()?'text':'password'}" inputmode="tel" data-tel autocomplete="${phoneOK()?'off':'new-password'}" name="t${Math.random().toString(36).slice(2,9)}" data-lpignore="true" data-form-type="other" spellcheck="false"`;
 function phoneUI(){
-  const b=$('#phoneBtn');if(b){b.textContent=phoneOK()?'🔓 Ocultar teléfonos':'🔒 Ver teléfonos';b.setAttribute('aria-pressed',phoneOK())}
+  const b=$('#phoneBtn');if(b){b.textContent=IS_ADMIN?'👤 Administrador':phoneOK()?'🔓 Ocultar teléfonos':'🔒 Ver teléfonos';b.disabled=IS_ADMIN;b.setAttribute('aria-pressed',phoneOK())}
   $$('input[data-tel]').forEach(i=>{i.type=phoneOK()?'text':'password';i.autocomplete=phoneOK()?'off':'new-password'});
   const pq=$('#pacQ');if(pq)pq.placeholder='Buscar por nombre'+(phoneOK()?' o celular':'')+'…';
   alSig='';
   if(S.tab==='pacientes')renderDyn();
 }
 async function togglePhones(){
+  if(IS_ADMIN)return;
   if(phoneOK()){phoneUntil=0;clearTimeout(phoneT);phoneUI();toast('Teléfonos ocultos');return}
   if(!(await askCode('Para ver los números de contacto escribe la contraseña de administrador.')))return;
   phoneUntil=Date.now()+10*60*1000;clearTimeout(phoneT);phoneT=setTimeout(()=>{phoneUntil=0;phoneUI()},10*60*1000+200);
   phoneUI();toast('Teléfonos visibles por 10 minutos');
 }
 function askCode(msg){
+  if(IS_ADMIN)return Promise.resolve(true);
   return new Promise(res=>{
     const o=document.createElement('div');o.className='ov';o.id='codeov';o.style.zIndex=140;
     o.innerHTML=`<div class="modal" role="dialog" aria-modal="true" style="max-width:360px;margin:auto"><h2>Contraseña de administrador</h2><p class="hint" style="margin-bottom:10px">${esc(msg||'Escribe la contraseña para continuar.')}</p>
@@ -1600,13 +1605,14 @@ async function backupAll(){
   }catch(e){toast(errMsg(e))}
 }
 const CODIGO_BORRAR='170426';
+const CODIGO_BD='MartinezGarcia2009';
 function clearEjemplos(){
-  openModal(`<h2>Código requerido</h2><p class="hint" style="margin-bottom:10px">Para borrar los datos de ejemplo escribe el código numérico.</p>
-   <label class="f">Código<input type="password" id="cb-code" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="12" placeholder="••••••"></label>
+  openModal(`<h2>Contraseña requerida</h2><p class="hint" style="margin-bottom:10px">Para borrar los datos de ejemplo escribe la contraseña de la base de datos. Se pide siempre, también al administrador.</p>
+   <label class="f">Contraseña<input type="password" id="cb-code" autocomplete="new-password" maxlength="40" placeholder="••••••••••"></label>
    <div class="err" id="m-err" hidden></div>
    <div class="actions"><button class="btn" data-close>Cancelar</button><button class="btn danger" id="cb-ok">Borrar datos de ejemplo</button></div>`);
   const go=async()=>{
-    if($('#cb-code').value.trim()!==CODIGO_BORRAR){showErr('Código incorrecto.');$('#cb-code').select();return}
+    if($('#cb-code').value.trim()!==CODIGO_BD){showErr('Contraseña incorrecta.');$('#cb-code').select();return}
     $('#cb-ok').disabled=true;
     try{
       for(const col of ['citas','pacientes','servicios']){
