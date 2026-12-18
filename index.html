@@ -407,6 +407,7 @@ details.tbl td:first-child,details.tbl th:first-child{text-align:left}
       <button data-tab="pacientes">Pacientes</button>
       <button data-tab="ajustes">Ajustes</button>
     </nav>
+    <button class="btn sm" id="phoneBtn" type="button" aria-pressed="false">🔒 Ver teléfonos</button>
   </header>
   <div id="banner"></div>
   <main id="main"></main>
@@ -745,7 +746,7 @@ function renderMain(){
     fillCatSelect();
   }else if(S.tab==='pacientes'){
     m.innerHTML=`<section><div class="toolbar">
-      <input type="search" class="grow" id="pacQ" placeholder="Buscar por nombre o celular…" value="${esc(S.pacQ)}" aria-label="Buscar paciente">
+      <input type="search" class="grow" id="pacQ" placeholder="Buscar por nombre${phoneOK()?' o celular':''}…" value="${esc(S.pacQ)}" aria-label="Buscar paciente">
       <button class="btn pri" data-act="newpac">+ Nuevo paciente</button></div><div id="dyn"></div></section>`;
   }else{S._ajDirty=false;renderAjustes();return}
   renderDyn();
@@ -1148,10 +1149,10 @@ function openServicio(id){
 function pacientesHTML(){
   if(!S.ready.pac)return `<div class="empty">Cargando pacientes…</div>`;
   const q=norm(S.pacQ);
-  const list=S.pacientes.filter(p=>!q||norm(p.nombre).includes(q)||String(p.celular||'').replace(/\s/g,'').includes(q.replace(/\s/g,''))).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  const list=S.pacientes.filter(p=>!q||norm(p.nombre).includes(q)||(phoneOK()&&String(p.celular||'').replace(/\s/g,'').includes(q.replace(/\s/g,'')))).sort((a,b)=>a.nombre.localeCompare(b.nombre));
   if(!list.length)return `<div class="empty">${S.pacientes.length?'Ningún paciente coincide con la búsqueda.':'Todavía no hay pacientes. Se crean solos al agendar una cita, o con «Nuevo paciente».'}</div>`;
   const shown=list.slice(0,200);
-  return `<div class="list">${shown.map(p=>`<button class="item" data-pac="${esc(p.id)}"><span class="l"><b>${esc(p.nombre)}${p.ejemplo?' <span class="pill ej">Ejemplo</span>':''}</b><span>${esc((p.notas||'').slice(0,110))}</span></span><span class="r">${num(p.credito)>0?`<span class="pill" style="background:color-mix(in srgb,var(--ok) 16%,var(--surface));color:var(--ok)">Crédito ${esc(money(p.credito))}</span>`:''}<span>${esc(p.celular||'sin celular')}</span></span></button>`).join('')}</div>
+  return `<div class="list">${shown.map(p=>`<button class="item" data-pac="${esc(p.id)}"><span class="l"><b>${esc(p.nombre)}${p.ejemplo?' <span class="pill ej">Ejemplo</span>':''}</b><span>${esc((p.notas||'').slice(0,110))}</span></span><span class="r">${num(p.credito)>0?`<span class="pill" style="background:color-mix(in srgb,var(--ok) 16%,var(--surface));color:var(--ok)">Crédito ${esc(money(p.credito))}</span>`:''}<span>${esc(p.celular?tel(p.celular):'sin celular')}</span></span></button>`).join('')}</div>
    ${list.length>200?`<p class="muted">Se muestran 200 de ${list.length}. Usa la búsqueda para acotar.</p>`:`<p class="muted">${list.length} ${list.length===1?'paciente':'pacientes'}</p>`}`;
 }
 function openPaciente(id){
@@ -1160,7 +1161,7 @@ function openPaciente(id){
   openModal(`<h2>${ex?'Ficha del paciente':'Nuevo paciente'}</h2>
    <div class="fg">
     <label class="f">Nombre<input type="text" id="p-nombre" value="${esc(F.nombre)}" autocomplete="off"></label>
-    <label class="f">Celular<input type="tel" id="p-cel" value="${esc(F.celular||'')}" inputmode="tel" placeholder="3xx xxx xxxx"></label>
+    <label class="f">Celular<input ${telAttrs()} id="p-cel" value="${esc(F.celular||'')}" inputmode="tel" placeholder="3xx xxx xxxx"></label>
     <label class="f">Crédito a favor (COP)<input type="number" id="p-cred" min="0" step="1000" value="${num(F.credito)||0}"><span class="hint">Saldo que el paciente tiene abonado. Es solo referencial: todavía no se descuenta de las citas.</span></label>
     <label class="f full">Notas (alergias a productos, preferencias, observaciones)<textarea id="p-notas">${esc(F.notas||'')}</textarea></label>
    </div><div class="err" id="m-err" hidden></div>
@@ -1231,9 +1232,9 @@ function openCita(init,existing){
     <label class="f">Columna<select id="f-rec">${recList.map(r=>`<option value="${esc(r.id)}" ${r.id===F.recursoId?'selected':''}>${esc(r.nombre)}</option>`).join('')}</select></label>
     <label class="f">Duración<select id="f-dur">${durs.map(d=>`<option value="${d}" ${d===F.duracion?'selected':''}>${d>=60?Math.floor(d/60)+' h'+(d%60?' '+d%60+' min':''):d+' min'}</option>`).join('')}</select></label>
     <div class="f"><label for="f-pac">Paciente</label><span class="cbi"><input type="text" id="f-pac" value="${esc(F.paciente||'')}" autocomplete="off" placeholder="Escribe para buscar o crear"><div class="cbl" id="cb-1" hidden></div></span><span class="hint" id="f-pachint"></span><button type="button" class="linkbtn" id="f-reg1" data-reg="1" hidden>+ Registrar paciente</button></div>
-    <label class="f">Celular<input type="tel" id="f-cel" value="${esc(F.celular||'')}" inputmode="tel" placeholder="3xx xxx xxxx"></label>
+    <label class="f">Celular<input ${telAttrs()} id="f-cel" value="${esc(F.celular||'')}" inputmode="tel" placeholder="3xx xxx xxxx"></label>
     <div class="f" id="f-p2-w" ${show2?'':'hidden'}><label for="f-pac2">Segunda persona (opcional)</label><span class="cbi"><input type="text" id="f-pac2" value="${esc(F.paciente2||'')}" autocomplete="off" placeholder="Pareja / acompañante"><div class="cbl" id="cb-2" hidden></div></span><span class="hint" id="f-pachint2"></span><button type="button" class="linkbtn" id="f-reg2" data-reg="2" hidden>+ Registrar paciente</button></div>
-    <label class="f" id="f-c2-w" ${show2?'':'hidden'}>Celular de la segunda persona (opcional)<input type="tel" id="f-cel2" value="${esc(F.celular2||'')}" inputmode="tel" placeholder="3xx xxx xxxx"></label>
+    <label class="f" id="f-c2-w" ${show2?'':'hidden'}>Celular de la segunda persona (opcional)<input ${telAttrs()} id="f-cel2" value="${esc(F.celular2||'')}" inputmode="tel" placeholder="3xx xxx xxxx"></label>
     <div class="f full" id="f-p2-add" ${show2?'hidden':''}><button type="button" class="linkbtn" id="f-p2-btn">+ Añadir segunda persona</button></div>
     <div class="f full"><label for="f-protq">Protocolo</label><span class="cbi"><input type="text" id="f-protq" value="${esc((()=>{const c=F.servicioId&&srvById(F.servicioId);return c?c.nombre:(F.protocolo?'Otros (escribir manualmente)':'')})())}" autocomplete="off" placeholder="Escribe para buscar el protocolo…"><div class="cbl" id="cb-p" style="max-height:320px" hidden></div></span><select id="f-prot" style="display:none" tabindex="-1" aria-hidden="true">${protoOpts(F)}</select></div>
     <label class="f full" id="f-otro-w" ${F.protocolo&&!(F.servicioId&&srvById(F.servicioId))?'':'hidden'}>Protocolo (escríbelo)<input type="text" id="f-otro" value="${esc(F.protocolo&&!(F.servicioId&&srvById(F.servicioId))?F.protocolo:'')}" placeholder="Ej.: Limpieza especial, tratamiento fuera del catálogo…" autocomplete="off"></label>
@@ -1265,10 +1266,10 @@ function openCita(init,existing){
   const showList=x=>{
     const q=norm($('#'+x.inp).value),box=$('#'+x.list),qd=q.replace(/\D/g,'');
     if(!q){box.hidden=true;return}
-    const ms=S.pacientes.filter(p=>norm(p.nombre).includes(q)||(qd.length>=3&&String(p.celular||'').replace(/\D/g,'').includes(qd)))
+    const ms=S.pacientes.filter(p=>norm(p.nombre).includes(q)||(phoneOK()&&qd.length>=3&&String(p.celular||'').replace(/\D/g,'').includes(qd)))
       .sort((a,b)=>(norm(a.nombre).startsWith(q)?0:1)-(norm(b.nombre).startsWith(q)?0:1)||a.nombre.localeCompare(b.nombre,'es')).slice(0,8);
     if(!ms.length||(ms.length===1&&norm(ms[0].nombre)===q)){box.hidden=true;return}
-    box.innerHTML=ms.map(p=>`<button type="button" data-pk="${x.list}|${esc(p.id)}">${esc(p.nombre)}<span>${esc(p.celular||'sin celular')}</span></button>`).join('');
+    box.innerHTML=ms.map(p=>`<button type="button" data-pk="${x.list}|${esc(p.id)}">${esc(p.nombre)}<span>${esc(p.celular?tel(p.celular):'sin celular')}</span></button>`).join('');
     box.hidden=false;
   };
   const matchPac=x=>{
@@ -1498,6 +1499,24 @@ function openModal(html){
 }
 function closeModal(){const r=$('#modal-root');r.innerHTML='';r.oninput=null;r.onchange=null}
 function showErr(m){const e=$('#m-err');if(e){e.textContent=m;e.hidden=false}}
+let phoneUntil=0,phoneT=0;
+const phoneOK=()=>Date.now()<phoneUntil;
+const PHONE_MASK='••• ••• ••••';
+const tel=v=>v?(phoneOK()?String(v):PHONE_MASK):'';
+const telAttrs=()=>`type="${phoneOK()?'text':'password'}" inputmode="tel" data-tel autocomplete="${phoneOK()?'off':'new-password'}" name="t${Math.random().toString(36).slice(2,9)}" data-lpignore="true" data-form-type="other" spellcheck="false"`;
+function phoneUI(){
+  const b=$('#phoneBtn');if(b){b.textContent=phoneOK()?'🔓 Ocultar teléfonos':'🔒 Ver teléfonos';b.setAttribute('aria-pressed',phoneOK())}
+  $$('input[data-tel]').forEach(i=>{i.type=phoneOK()?'text':'password';i.autocomplete=phoneOK()?'off':'new-password'});
+  const pq=$('#pacQ');if(pq)pq.placeholder='Buscar por nombre'+(phoneOK()?' o celular':'')+'…';
+  alSig='';
+  if(S.tab==='pacientes')renderDyn();
+}
+async function togglePhones(){
+  if(phoneOK()){phoneUntil=0;clearTimeout(phoneT);phoneUI();toast('Teléfonos ocultos');return}
+  if(!(await askCode('Para ver los números de contacto escribe la contraseña de administrador.')))return;
+  phoneUntil=Date.now()+10*60*1000;clearTimeout(phoneT);phoneT=setTimeout(()=>{phoneUntil=0;phoneUI()},10*60*1000+200);
+  phoneUI();toast('Teléfonos visibles por 10 minutos');
+}
 function askCode(msg){
   return new Promise(res=>{
     const o=document.createElement('div');o.className='ov';o.id='codeov';o.style.zIndex=140;
@@ -1604,6 +1623,7 @@ function clearEjemplos(){
 /* ───────── eventos ───────── */
 document.addEventListener('click',e=>{
   const t=e.target;
+  if(t.closest('#phoneBtn')){togglePhones();return}
   const tab=t.closest('#tabs button');
   if(tab){S.tab=tab.dataset.tab;renderTabs();renderMain();if(S.tab==='resumen')loadSum();return}
   if(t.closest('#btnClearEj,#btnClearEj2')){clearEjemplos();return}
@@ -2052,7 +2072,7 @@ async function facturaBlob(f){
   c.fillStyle='#ecf1f0';rr(M,y,W-2*M,ph,14);c.fill();
   c.fillStyle=muted;c.font=`600 14px ${FONT}`;c.fillText('PACIENTE',M+20,y+28);
   c.fillStyle=ink;c.font=`800 28px ${FONT}`;c.fillText(f.paciente||'—',M+20,y+62);
-  if(f.celular){c.fillStyle=muted;c.font=`500 19px ${FONT}`;c.fillText(f.celular,M+20,y+92)}
+  if(f.celular){c.fillStyle=muted;c.font=`500 19px ${FONT}`;c.fillText(tel(f.celular),M+20,y+92)}
   y+=ph+30;
   // tabla
   c.fillStyle=muted;c.font=`700 14px ${FONT}`;c.fillText('PROCEDIMIENTO',M,y);c.fillText('FECHA Y HORA',M+450,y);c.textAlign='right';c.fillText('VALOR',W-M,y);c.textAlign='left';
@@ -2103,7 +2123,7 @@ function openFactura(id){
   openModal(`<div class="inv" id="inv">
     <div class="invh"><div class="logo">${brandHTML(nom)}</div><div class="invn"><b>FACTURA</b><span>${esc(f.numero)}</span><span>Emitida: ${fe}</span></div></div>
     <p class="invsub">${esc(nom.trim().split(/\s+/).length>2?nom:nom+' Estética')}</p>
-    <div class="invc"><small>Paciente</small><b>${esc(f.paciente||'—')}</b>${f.celular?`<span>${esc(f.celular)}</span>`:''}</div>
+    <div class="invc"><small>Paciente</small><b>${esc(f.paciente||'—')}</b>${f.celular?`<span>${esc(tel(f.celular))}</span>`:''}</div>
     <table class="invt"><thead><tr><th>Procedimiento</th><th>Fecha y hora</th><th class="r">Valor</th></tr></thead><tbody>
      <tr><td><b>${esc(f.protocolo||'Procedimiento')}</b>${f.personal?`<br><span class="muted">Atendió: ${esc(f.personal)}</span>`:''}</td><td>${esc(dmy(f.fecha))}/${f.fecha.slice(0,4)}<br>${hm(f.inicio)}–${hm(f.inicio+f.duracion)}</td><td class="r">${esc(money(f.costo))}</td></tr></tbody></table>
     <div class="invtot"><div><span>Valor total</span><b>${esc(money(f.costo))}</b></div><div><span>Abonado</span><b>${esc(money(e.ab))}</b></div><div class="big"><span>Saldo pendiente</span><b>${esc(money(e.saldo))}</b></div></div>
@@ -2156,7 +2176,7 @@ function renderAlerts(rows){
       <div class="p">${esc(nombresCita(c))}</div><div class="pr">${esc(c.protocolo||'Sin protocolo')}</div>
       <dl><dt>Esteticista</dt><dd>${esc(p?p.nombre:'Sin asignar')}</dd><dt>Columna</dt><dd>${esc(r?r.nombre:'—')}</dd>
       <dt>Duración</dt><dd>${hm(c.inicio)}–${hm(c.inicio+c.duracion)} (${c.duracion} min)</dd>
-      ${c.celular?`<dt>Celular</dt><dd>${esc(c.celular)}</dd>`:''}
+      ${c.celular?`<dt>Celular</dt><dd>${esc(tel(c.celular))}</dd>`:''}
       <dt>Costo</dt><dd>${esc(money(c.costo))}${PAGOS[c.pago]?' · '+esc(PAGOS[c.pago].l):''}</dd></dl>
       ${nota?`<div class="obs"><b>OBSERVACIÓN</b><br>${esc(nota)}</div>`:''}
       <button class="btn pri" data-alok="${esc(c.id)}">Confirmar, ya lo vi</button></div>`};
@@ -2176,6 +2196,41 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#alert-root .alv'))e.stopImmediatePropagation()},true);
 setInterval(alertTick,20000);
 setTimeout(alertTick,1500);
+
+/* ───────── recordatorio semanal de copia de seguridad (domingos 6 pm) ───────── */
+const BK_KEY='agenda-backup-ok';let bkMem=0,bkOn=false;
+function bkDue(){
+  const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate(),18,0,0);
+  d.setDate(d.getDate()-d.getDay());
+  if(d.getTime()>n.getTime())d.setDate(d.getDate()-7);
+  return d.getTime();
+}
+const bkGet=()=>{try{return +localStorage.getItem(BK_KEY)||0}catch(_){return bkMem}};
+const bkSet=t=>{bkMem=t;try{localStorage.setItem(BK_KEY,String(t))}catch(_){}};
+function bkTick(){
+  if(!backend||bkOn)return;
+  if(!bkGet()){bkSet(Date.now());return}
+  if(bkGet()>=bkDue())return;
+  bkOn=true;
+  const r=document.createElement('div');r.id='bk-root';r.className='alv';r.style.zIndex=120;
+  r.innerHTML=`<div class="alb" role="alertdialog" aria-modal="true" aria-label="Copia de seguridad semanal"><header><span class="bell" aria-hidden="true">💾</span><h2>Copia de seguridad semanal<small>Recordatorio de los domingos, 6:00 pm</small></h2></header>
+    <div class="alc"><div class="p">Hoy toca guardar la copia de seguridad de la semana.</div>
+    <div class="pr">Descárgala y guárdala en un lugar seguro (Drive, correo o una memoria). Contiene todas las citas, pacientes, facturas y ajustes.</div></div>
+    <div class="alact" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+    ${backend.exportAll?'<button class="btn pri" id="bk-dl" type="button">Descargar copia ahora</button>':''}
+    <button class="btn allbtn" id="bk-ok" type="button">Confirmar, ya lo vi</button></div>
+    <p class="hint" id="bk-msg" style="margin-top:8px"></p></div>`;
+  document.body.appendChild(r);
+  try{alBeep()}catch(_){}
+  const kd=e=>{if(e.key==='Escape'){e.stopImmediatePropagation();e.preventDefault()}};
+  document.addEventListener('keydown',kd,true);
+  const dl=r.querySelector('#bk-dl');
+  if(dl)dl.onclick=async()=>{dl.disabled=true;await backupAll();dl.disabled=false;r.querySelector('#bk-msg').textContent='Copia descargada. Cuando la hayas guardado, confirma.'};
+  r.querySelector('#bk-ok').onclick=()=>{bkSet(Date.now());document.removeEventListener('keydown',kd,true);r.remove();bkOn=false};
+  (dl||r.querySelector('#bk-ok')).focus();
+}
+setInterval(bkTick,30000);
+setTimeout(bkTick,2500);
 
 boot();
 })();
