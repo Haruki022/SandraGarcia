@@ -414,6 +414,7 @@ details.tbl td:first-child,details.tbl th:first-child{text-align:left}
 .bvdc{display:flex;align-items:center;justify-content:center;gap:8px;text-align:left}.bvdc svg{flex:none}
 .bvtl{line-height:1.2;min-width:78px}.bvm10{font-size:10px;color:var(--muted)}.bvb11{font-size:11px;font-weight:700;margin-top:2px;min-height:15px;color:var(--text)}
 .bvvr{display:block;width:1px;height:36px;background:var(--gold);opacity:.6}
+.bvvg{text-align:center;font-size:11.5px;font-weight:700;letter-spacing:.04em;color:var(--primary)}
 .bvnum{position:absolute;right:14px;bottom:5px;z-index:3;font-size:8px;font-weight:600;letter-spacing:.12em;color:var(--muted);opacity:.85;font-variant-numeric:tabular-nums}
 .bvct2{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;font-size:9.8px;font-weight:500;color:var(--text)}.bvct2 span{display:inline-flex;align-items:center;gap:4px}
 .bgn{position:fixed;inset:0;z-index:98;background:var(--bg,#fff);display:flex;flex-direction:column;color:var(--fg)}
@@ -2098,6 +2099,8 @@ const BV_DEF={headline:'Celebramos tu vida',intro:'Porque la vida merece celebra
 const BV_MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const BV_W=450,BV_H=760;
 const bvFecha=s=>{if(!s)return'';const [y,m,d]=String(s).split('-').map(Number);return BV_MES[m-1]?`${d} de ${BV_MES[m-1]} de ${y}`:''};
+const bvFecha2=s=>{if(!s)return'';const [y,m,d]=String(s).split('-').map(Number);return BV_MES[m-1]?`${pad(d)} de ${BV_MES[m-1]} de ${y}`:''};
+const bvVig0=()=>{const d=new Date();d.setMonth(d.getMonth()+2);return iso(d)};
 const bvHora=n=>{if(n==null||n==='')return'';const h=Math.floor(n/60),m=n%60;return `${h%12||12}:${pad(m)} ${h<12?'a. m.':'p. m.'}`};
 const BV_ALF='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function bvNewCode(){
@@ -2236,10 +2239,11 @@ function bvCardHTML(d,o){
    <div class="bvrw"><i class="bvl"></i><div class="bvcap"><span class="bvrt">${esc(d.ritual||'')}</span></div><i class="bvl"></i></div>
    ${sub?`<p class="bvp" style="font-style:italic;max-width:340px;line-height:1.45">${esc(sub)}</p>`:'<div></div>'}
    <div class="bvdt">
-    <div class="bvdc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2.5"/><line x1="16" y1="2.5" x2="16" y2="6"/><line x1="8" y1="2.5" x2="8" y2="6"/><line x1="3" y1="9.5" x2="21" y2="9.5"/></svg><div class="bvtl"><div class="bvm10">Fecha:</div><div class="bvb11">${fecha?esc(fecha):'&nbsp;'}</div></div></div>
+    <div class="bvdc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2.5"/><line x1="16" y1="2.5" x2="16" y2="6"/><line x1="8" y1="2.5" x2="8" y2="6"/><line x1="3" y1="9.5" x2="21" y2="9.5"/></svg><div class="bvtl"><div class="bvm10">Fecha:</div><div class="bvb11">${fecha?esc(fecha):'Por programar'}</div></div></div>
     <i class="bvvr"></i>
-    <div class="bvdc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.8"><circle cx="12" cy="12" r="9.2"/><polyline points="12 6.8 12 12 15.8 14"/></svg><div class="bvtl"><div class="bvm10">Hora:</div><div class="bvb11" style="font-size:12px">${hora?esc(hora):'&nbsp;'}</div></div></div>
+    <div class="bvdc"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.8"><circle cx="12" cy="12" r="9.2"/><polyline points="12 6.8 12 12 15.8 14"/></svg><div class="bvtl"><div class="bvm10">Hora:</div><div class="bvb11">${hora?esc(hora):'Por programar'}</div></div></div>
    </div>
+   ${d.vigencia?`<div class="bvvg">Vigente hasta ${esc(bvFecha2(d.vigencia))}</div>`:'<div></div>'}
    <div style="text-align:left;padding-left:4px">
     ${sign?`<div class="bvscr" style="font-size:24px;line-height:.92;color:var(--muted)">${esc(sign)}</div>`:''}
     <div class="bvscr" style="font-size:32px;line-height:.96;min-height:31px;color:var(--text)">${d.de?esc(d.de):'&nbsp;'}</div>
@@ -2317,7 +2321,7 @@ function bvRitualVal(selId,txtId){
 function openBonoGen(ex){
   closeModal();
   const old=$('#bgn');if(old)old.remove();
-  const G=ex?{...ex}:{tipo:'virtual',codigo:bvNewCode(),diseno:'clasico-zen',paleta:'zen-dorado',nombre:'',ritual:'',servicioId:'',fecha:'',horaMin:null,de:'',...BV_DEF,estado:'activo'};
+  const G=ex?{...ex}:{tipo:'virtual',codigo:bvNewCode(),diseno:'clasico-zen',paleta:'zen-dorado',nombre:'',ritual:'',servicioId:'',fecha:'',horaMin:null,de:'',vigencia:bvVig0(),...BV_DEF,estado:'activo'};
   let bg=null,bgChanged=false;
   const hh=G.horaMin==null?'':(Math.floor(G.horaMin/60)%12||12),mm=G.horaMin==null?'':G.horaMin%60,ap=G.horaMin==null?'':(G.horaMin<720?'am':'pm');
   const o=document.createElement('div');o.className='bgn';o.id='bgn';
@@ -2331,6 +2335,7 @@ function openBonoGen(ex){
     <label class="f full" id="g-ritc-w" ${G.servicioId||!G.ritual?'hidden':''}>Ritual (escríbelo)<input type="text" id="g-ritc" value="${esc(!G.servicioId?G.ritual:'')}" autocomplete="off"></label>
     <label class="f">Fecha<input type="date" id="g-fecha" value="${esc(G.fecha||'')}"></label>
     <div class="f">Hora<div class="row" style="gap:4px"><select id="g-hh" aria-label="Hora"><option value="">—</option>${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${hh===i+1?'selected':''}>${i+1}</option>`).join('')}</select><select id="g-mm" aria-label="Minutos"><option value="">—</option>${Array.from({length:60},(_,i)=>`<option value="${i}" ${mm===i?'selected':''}>${pad(i)}</option>`).join('')}</select><select id="g-ap" aria-label="a. m. o p. m."><option value="">—</option><option value="am" ${ap==='am'?'selected':''}>a. m.</option><option value="pm" ${ap==='pm'?'selected':''}>p. m.</option></select></div></div>
+    <label class="f full">Vigente hasta<input type="date" id="g-vig" value="${esc(G.vigencia||'')}"><span class="hint">Por defecto 2 meses desde hoy. Déjalo vacío para no mostrar vigencia.</span></label>
     <label class="f full">Quién lo regala<input type="text" id="g-de" value="${esc(G.de||'')}" placeholder="Ej.: Tu familia" autocomplete="off"></label>
    </div>
    <details class="bgd"><summary>Textos del bono (opcionales)</summary><div class="fg" style="margin-top:8px">
@@ -2350,7 +2355,7 @@ function openBonoGen(ex){
     const r=bvRitualVal('g-rit','g-ritc');
     const h=$('#g-hh').value,m=$('#g-mm').value,p=$('#g-ap').value;
     let horaMin=null;if(h!==''&&p){horaMin=((+h%12)+(p==='pm'?12:0))*60+(m===''?0:+m)}
-    return {...G,nombre:$('#g-nom').value.trim(),servicioId:r.servicioId,ritual:r.ritual,fecha:$('#g-fecha').value,horaMin,de:$('#g-de').value.trim(),
+    return {...G,nombre:$('#g-nom').value.trim(),servicioId:r.servicioId,ritual:r.ritual,fecha:$('#g-fecha').value,vigencia:$('#g-vig').value,horaMin,de:$('#g-de').value.trim(),
       headline:$('#g-head').value.trim(),intro:$('#g-intro').value.trim(),subtext:$('#g-sub').value.trim(),signoff:$('#g-sign').value.trim()};
   };
   const draw=()=>{Object.assign(G,read());$('#g-prev').innerHTML=bvCardHTML(G,{bg});$('#g-bgx').hidden=!bg;fit()};
@@ -2465,7 +2470,7 @@ function openBono(id){
   const b=S.bonos.find(x=>x.id===id);if(!b)return;
   const vir=b.tipo==='virtual';
   const ci=(b.citas||[]).map(c=>{const e=ESTADOS[c.estado]?c.estado:'agendado';return `<div class="item" style="cursor:default"><span class="l"><b>${esc(dmy(c.fecha))} · ${hm(c.inicio)}</b><span>${esc(c.protocolo||'—')}</span></span><span class="r">${bvChip(ESTADOS[e].l,ESTADOS[e].c)}</span></div>`}).join('');
-  const rows=[['Para',b.nombre],['Ritual',b.ritual],['Regalo de',b.de],['Fecha del bono',b.fecha?bvFecha(b.fecha)+(b.horaMin!=null?' · '+bvHora(b.horaMin):''):(b.horaMin!=null?bvHora(b.horaMin):'')],[vir?'N.º de verificación':'Folio',vir?b.codigo:b.folio],['Registrado',b.creado?dmyT(b.creado):''],['Notas',b.notas]].filter(r=>r[1]);
+  const rows=[['Para',b.nombre],['Ritual',b.ritual],['Regalo de',b.de],['Vigente hasta',b.vigencia?bvFecha2(b.vigencia):''],['Fecha del bono',b.fecha?bvFecha(b.fecha)+(b.horaMin!=null?' · '+bvHora(b.horaMin):''):(b.horaMin!=null?bvHora(b.horaMin):'')],[vir?'N.º de verificación':'Folio',vir?b.codigo:b.folio],['Registrado',b.creado?dmyT(b.creado):''],['Notas',b.notas]].filter(r=>r[1]);
   openModal(`<h2>Bono ${vir?'virtual':'físico'} ${bvChip(BV_EST[b.estado||'activo'].l,BV_EST[b.estado||'activo'].c)}</h2>
   ${vir?`<div class="bvth" id="bv-th"></div>`:''}
   <div class="bvinfo">${rows.map(r=>`<div><span>${esc(r[0])}</span><b ${r[0]==='N.º de verificación'?'style="letter-spacing:.06em;font-variant-numeric:tabular-nums"':''}>${esc(r[1])}</b></div>`).join('')}</div>
