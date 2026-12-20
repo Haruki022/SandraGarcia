@@ -2107,7 +2107,7 @@ const BV_MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto',
 const BV_W=450,BV_H=760;
 const bvFecha=s=>{if(!s)return'';const [y,m,d]=String(s).split('-').map(Number);return BV_MES[m-1]?`${d} de ${BV_MES[m-1]} de ${y}`:''};
 const bvFecha2=s=>{if(!s)return'';const [y,m,d]=String(s).split('-').map(Number);return BV_MES[m-1]?`${pad(d)} de ${BV_MES[m-1]} de ${y}`:''};
-const bvVig0=()=>{const d=new Date();d.setMonth(d.getMonth()+2);return iso(d)};
+const bvVig0=()=>{const d=new Date(),dd=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+2);d.setDate(Math.min(dd,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)};
 const bvLinked=c=>!!c.bonoId&&!!bvPagoTipo(c.pago)&&S.bonos.some(b=>b.id===c.bonoId);
 const bvIngCita=c=>c.estado==='noasistio'?0:(bvLinked(c)?0:num(c.costo));
 const bvEmit=(a,b)=>S.bonos.filter(x=>x.fechaEmision&&x.fechaEmision>=a&&x.fechaEmision<=b);
@@ -2333,6 +2333,7 @@ function openBonoGen(ex){
   closeModal();
   const old=$('#bgn');if(old)old.remove();
   const G=ex?{...ex}:{tipo:'virtual',codigo:bvNewCode(),diseno:'clasico-zen',paleta:'zen-dorado',nombre:'',ritual:'',servicioId:'',fecha:'',horaMin:null,de:'',vigencia:bvVig0(),valor:0,fechaEmision:todayISO(),...BV_DEF,estado:'activo'};
+  if(ex){if(G.vigencia==null)G.vigencia=bvVig0();if(!G.valor&&G.servicioId){const sv=srvById(G.servicioId);if(sv)G.valor=sv.precio||0}if(!G.fechaEmision)G.fechaEmision=todayISO()}
   let bg=null,bgChanged=false,valTouched=!!(ex&&ex.valor);
   const hh=G.horaMin==null?'':(Math.floor(G.horaMin/60)%12||12),mm=G.horaMin==null?'':G.horaMin%60,ap=G.horaMin==null?'':(G.horaMin<720?'am':'pm');
   const o=document.createElement('div');o.className='bgn';o.id='bgn';
@@ -2414,7 +2415,8 @@ function openBonoGen(ex){
 }
 /* ───────── bono físico ───────── */
 function openBonoFisico(ex){
-  const G=ex||{tipo:'fisico',folio:'',nombre:'',ritual:'',servicioId:'',fecha:'',horaMin:null,de:'',estado:'activo',notas:'',valor:0,fechaEmision:todayISO(),vigencia:bvVig0()};
+  const G=ex?{...ex}:{tipo:'fisico',folio:'',nombre:'',ritual:'',servicioId:'',fecha:'',horaMin:null,de:'',estado:'activo',notas:'',valor:0,fechaEmision:todayISO(),vigencia:bvVig0()};
+  if(ex){if(G.vigencia==null)G.vigencia=bvVig0();if(!G.valor&&G.servicioId){const sv=srvById(G.servicioId);if(sv)G.valor=sv.precio||0}if(!G.fechaEmision)G.fechaEmision=todayISO()}
   openModal(`<h2>${ex?'Editar bono físico':'Registrar bono físico'}</h2>
   <div class="fg">
    <label class="f">Folio o número (opcional)<input type="text" id="p-folio" value="${esc(G.folio||'')}" autocomplete="off"></label>
