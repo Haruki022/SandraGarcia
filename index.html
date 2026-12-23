@@ -394,6 +394,10 @@ details.tbl td:first-child,details.tbl th:first-child{text-align:left}
 /* bonos */
 .bvc{position:relative;width:450px;height:760px;background-color:var(--bg);color:var(--text);overflow:hidden;font-family:'Montserrat',system-ui,sans-serif;text-align:left;line-height:normal;-webkit-font-smoothing:antialiased}
 .bvc *{box-sizing:border-box}
+.pyc{position:fixed;left:12px;bottom:calc(12px + var(--pyo,0px));z-index:96;max-width:min(380px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--warn);border-left:5px solid var(--warn);border-radius:10px;padding:10px 12px;box-shadow:0 10px 30px -10px rgba(0,0,0,.4);font-size:13px}
+#pay-root{position:fixed;left:12px;bottom:12px;z-index:96;display:flex;flex-direction:column;gap:8px}
+#pay-root .pyc{position:static}
+.pyc span{color:var(--muted)}.pyb{display:flex;gap:6px;margin-top:8px;justify-content:flex-end}
 .bvdsg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
 .bvbg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
 .bvveil{position:absolute;inset:0;background:var(--bg);opacity:.72;z-index:0}
@@ -1094,8 +1098,12 @@ function resumenHTML(){
   const citas=nc.filter(activa);
   const ingOf=bvIngCita;
   const bonosR=bvEmit(ra,rb),bonoTot=bonosR.reduce((t,x)=>t+num(x.valor),0);
-  const ingCitas=citas.reduce((a,c)=>a+ingOf(c),0);
+  const ret=nc.filter(bvRet),retTot=ret.reduce((a,c)=>a+num(c.costo),0);
+  const ingCitas=citas.reduce((a,c)=>a+ingOf(c),0)+retTot;
   const ingreso=ingCitas+bonoTot;
+  const vTot0=(S.sum.ventas||[]).reduce((a,v)=>a+num(v.total),0);
+  const realCitas=citas.reduce((a,c)=>a+(c.estado==='noasistio'?0:(bvPagOK(c)?ingOf(c):(c.pago==='porpagar'?Math.min(num(c.abono),num(c.costo)):0))),0)+retTot;
+  const ingReal=realCitas+bonoTot+vTot0;
   const atend=citas.filter(c=>c.estado==='atendida');
   const ingAt=atend.reduce((a,c)=>a+bvIngCita(c),0);
   const canc=nc.filter(c=>c.estado==='cancelada').length;
@@ -1109,7 +1117,7 @@ function resumenHTML(){
   const pct=(a,b)=>b?Math.round(a/b*100)+' %':'—';
   const kpi=(v,l)=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
   let h=`<div class="kpis">
-    ${kpi(citas.length,'citas')}${kpi(atend.length,'atendidas')}${kpi(esc(money(ingreso)),'ingreso estimado')}${kpi(esc(money(ingAt)),'ingreso de citas atendidas')}
+    ${kpi(citas.length,'citas')}${kpi(atend.length,'atendidas')}${kpi(esc(money(ingreso)),'ingreso estimado')}${kpi(esc(money(ingReal)),'ingreso real (ya pagado: citas, bonos y productos)')}${kpi(esc(money(ingAt)),'ingreso de citas atendidas')}
     ${kpi(esc(money(vig?ingCitas/vig:0)),'valor promedio por cita')}${kpi(pacs,'pacientes distintos')}${kpi(canc+` <small class="muted" style="font-size:13px;font-weight:500">${pct(canc,nc.length)}</small>`,'canceladas')}
     ${kpi(noas+` <small class="muted" style="font-size:13px;font-weight:500">${pct(noas,citas.length)}</small>`,'no asistieron')}${kpi(repro,'reprogramadas')}${kpi(dias,'días con citas')}${kpi(llam,'llamadas registradas')}${kpi(esc(money(porCobrar)),'por cobrar (marcadas «Por pagar»)')}</div>`;
 
@@ -1131,7 +1139,7 @@ function resumenHTML(){
   if(tipo==='semana'){for(let d=parseISO(ra);iso(d)<=rb;d=addDays(d,1)){const f=iso(d);buckets.push({l:`${DIAS3[d.getDay()]} ${d.getDate()}`,a:f,b:f})}}
   else if(tipo==='mes'){const d=parseISO(ra);weeksOfMonth(d.getFullYear(),d.getMonth()).forEach(w=>buckets.push({l:`${w.d1}–${w.d2}`,a:w.a,b:w.b}))}
   else{const y=+ra.slice(0,4);for(let m=0;m<12;m++)buckets.push({l:MES3[m],a:iso(new Date(y,m,1)),b:iso(new Date(y,m+1,0))})}
-  buckets.forEach(k=>{const cs=citas.filter(c=>c.fecha>=k.a&&c.fecha<=k.b);k.n=cs.length;k.ing=cs.reduce((a,c)=>a+ingOf(c),0)+bvEmitTot(k.a,k.b);k.v=met==='citas'?k.n:k.ing});
+  buckets.forEach(k=>{const cs=citas.filter(c=>c.fecha>=k.a&&c.fecha<=k.b);k.n=cs.length;k.ing=cs.reduce((a,c)=>a+ingOf(c),0)+ret.filter(c=>c.fecha>=k.a&&c.fecha<=k.b).reduce((a,c)=>a+num(c.costo),0)+bvEmitTot(k.a,k.b);k.v=met==='citas'?k.n:k.ing});
   const mx=Math.max(1,...buckets.map(k=>k.v));
   const fmtv=v=>met==='citas'?String(v):COPc.format(v);
   const titulo=tipo==='semana'?'por día':tipo==='mes'?'por semana':'por mes';
@@ -1159,7 +1167,7 @@ function resumenHTML(){
     ${block('Por servicio',agg(c=>{const s=c.servicioId&&srvById(c.servicioId);return s?s.nombre:(c.protocolo||'Sin protocolo')}),8)}
     ${block('Por esteticista',agg(c=>(persById(c.personalId)||{nombre:'Sin asignar'}).nombre))}
     ${block('Por día de la semana',agg(c=>dow[(parseISO(c.fecha).getDay()+6)%7],dow))}
-    ${block('Por estado de pago',agg(c=>PAGOS[c.pago]?PAGOS[c.pago].l:'Sin indicar',['Pagado','Por pagar','Bono','Bono virtual','Sin indicar']))}
+    ${block('Por estado de pago',[...agg(c=>PAGOS[c.pago]?PAGOS[c.pago].l:'Sin indicar',['Pagado','Por pagar','Bono','Bono virtual','Sin indicar']),{k:'Bonos emitidos (se cobran al emitir)',n:bonosR.length,ing:bonoTot}])}
   </div>`;
 
   const fl=[];
@@ -1490,6 +1498,7 @@ function openCita(init,existing){
       const data={...(ex||{}),fecha:F.fecha,inicio:F.inicio,duracion:F.duracion,recursoId:F.recursoId,paciente:nombre,pacienteId,celular:cel,
         paciente2:nombre2v,paciente2Id,celular2:cel2,log,
         protocolo:prot,servicioId:svId,costo:costoV,abono:abonoV,personalId:F.personalId,estado:est,pago:$('#f-pago').value,bonoId:bvPagoTipo($('#f-pago').value)?(F.bonoId||''):'',notas:$('#f-notas').value.trim()};
+      if(ex&&data.estado==='cancelada'&&ex.estado!=='cancelada'&&data.pago==='pagado'&&num(data.costo)>0){const r=await bvAskRefund(data);if(r===null){busy=false;return}data.reembolso=r;data.retiene=!r}
       if(data.bonoId===''&&bvPagoTipo(data.pago)&&!(await bvAskUnreg(data.pago))){busy=false;return}
       const citaId=ex?ex.id:uid();
       await save('citas',citaId,data);
@@ -2111,6 +2120,8 @@ const bvFecha2=s=>{if(!s)return'';const [y,m,d]=String(s).split('-').map(Number)
 const bvVig0=()=>{const d=new Date(),dd=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+2);d.setDate(Math.min(dd,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)};
 const bvLinked=c=>!!c.bonoId&&!!bvPagoTipo(c.pago)&&S.bonos.some(b=>b.id===c.bonoId);
 const bvIngCita=c=>c.estado==='noasistio'?0:(bvLinked(c)?0:num(c.costo));
+const bvRet=c=>c.estado==='cancelada'&&c.pago==='pagado'&&!!c.retiene&&!c.reembolso&&num(c.costo)>0;
+const bvPagOK=c=>['pagado','bono','bonovirtual'].includes(c.pago);
 const bvEmit=(a,b)=>S.bonos.filter(x=>x.fechaEmision&&x.fechaEmision>=a&&x.fechaEmision<=b);
 const bvEmitTot=(a,b)=>bvEmit(a,b).reduce((t,x)=>t+num(x.valor),0);
 const bvHora=n=>{if(n==null||n==='')return'';const h=Math.floor(n/60),m=n%60;return `${h%12||12}:${pad(m)} ${h<12?'a. m.':'p. m.'}`};
@@ -2578,6 +2589,38 @@ function bvAskUnreg(pago){
     o.querySelector('#bvu-no').onclick=()=>done(false);o.querySelector('#bvu-ok').onclick=()=>done(true);
   });
 }
+/* cancelar una cita ya pagada: ¿hubo reembolso? */
+function bvAskRefund(c){
+  return new Promise(res=>{
+    const o=document.createElement('div');o.className='ov';o.id='bvref';o.style.zIndex=140;
+    o.innerHTML=`<div class="modal" role="dialog" aria-modal="true" style="max-width:400px;margin:auto"><h2>Cita pagada cancelada</h2><p style="margin-bottom:6px">Esta cita estaba <b>pagada</b> (${esc(money(c.costo))}). ¿Se generó un reembolso?</p><p class="hint">Si hubo reembolso, el ingreso de esta cita se quita del resumen. Si no, el dinero sigue contando como ingreso.</p>
+    <div class="actions"><button class="btn" id="bvr-x" type="button">Volver</button><button class="btn" id="bvr-no" type="button">No hubo reembolso</button><button class="btn pri" id="bvr-si" type="button">Sí, se reembolsó</button></div></div>`;
+    document.body.appendChild(o);
+    const done=v=>{document.removeEventListener('keydown',kd,true);o.remove();res(v)};
+    const kd=e=>{if(e.key==='Escape'){e.stopImmediatePropagation();done(null)}};
+    document.addEventListener('keydown',kd,true);
+    o.querySelector('#bvr-x').onclick=()=>done(null);o.querySelector('#bvr-no').onclick=()=>done(false);o.querySelector('#bvr-si').onclick=()=>done(true);
+  });
+}
+/* aviso al terminar una sesión sin pagar */
+let PAYDIS=new Set();try{PAYDIS=new Set(JSON.parse(localStorage.getItem('agenda-payal')||'[]'))}catch(_){}
+const payDis=id=>{PAYDIS.add(id);try{localStorage.setItem('agenda-payal',JSON.stringify([...PAYDIS].slice(-300)))}catch(_){}};
+function renderPayAlerts(rows){
+  let root=$('#pay-root');if(!root){root=document.createElement('div');root.id='pay-root';document.body.appendChild(root)}
+  const d=new Date(),now=d.getHours()*60+d.getMinutes(),hoy=todayISO();
+  const list=(rows||[]).filter(c=>c.fecha===hoy&&!isCall(c)&&['agendado','atendida'].includes(estadoDe(c))&&c.pago==='porpagar'&&num(c.costo)>0&&now>=c.inicio+c.duracion&&!PAYDIS.has(c.id)).sort((a,b)=>a.inicio-b.inicio).slice(0,3);
+  const sig=list.map(c=>c.id+c.costo+c.abono).join('|');if(root.dataset.sig===sig)return;root.dataset.sig=sig;
+  root.innerHTML=list.map(c=>`<div class="pyc"><div><b>${esc(nombresCita(c))}</b> · ${hm(c.inicio)}–${hm(c.inicio+c.duracion)}<br><span>${esc(c.protocolo||'Sin protocolo')} · ${esc(money(c.costo))} · <b>sin pagar</b></span></div><div class="pyb"><button class="btn sm pri" data-paid="${esc(c.id)}">Marcar pagada</button><button class="btn sm" data-paidx="${esc(c.id)}">Cerrar</button></div></div>`).join('');
+}
+document.addEventListener('click',async e=>{
+  const x=e.target.closest&&e.target.closest('[data-paidx]');if(x){payDis(x.dataset.paidx);const r=$('#pay-root');r.dataset.sig='';x.closest('.pyc').remove();return}
+  const b=e.target.closest&&e.target.closest('[data-paid]');if(!b)return;
+  const id=b.dataset.paid;b.disabled=true;
+  try{const rows=await backend.get('citas',{where:[['fecha','>=',iso(addDays(new Date(),-3))],['fecha','<=',todayISO()]]});const c=rows.find(r=>r.id===id);
+    if(c){const {id:_,...rest}=c;const data={...rest,pago:'pagado'};await save('citas',id,data);await syncFactura(id,{...data,id});toast('Cita marcada como pagada')}
+    payDis(id);$('#pay-root').dataset.sig='';b.closest('.pyc').remove();alertTick()}
+  catch(er){b.disabled=false;toast('No se pudo marcar como pagada')}
+});
 /* enlace cita ⇄ bono */
 async function syncBono(cid,c){
   const ids=new Set();
@@ -2778,6 +2821,7 @@ async function alertTick(){
   if(!backend)return;
   let rows;try{rows=await backend.get('citas',{where:[['fecha','>=',iso(addDays(new Date(),-3))],['fecha','<=',todayISO()]]})}catch(_){return}
   genFacturas(rows);
+  try{renderPayAlerts(rows)}catch(_){}
   if(!alertsOn()){renderAlerts();return}
   renderAlerts(rows);
 }
