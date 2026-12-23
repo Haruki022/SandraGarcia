@@ -1132,8 +1132,9 @@ function resumenHTML(){
   }
   {
     const nv=bonosR.filter(x=>x.tipo==='virtual').length,nf=bonosR.length-nv;
-    h+=`<div class="panel"><h2>Bonos emitidos <small class="muted" style="font-weight:500">(se cuentan el día de emisión; las citas con un bono registrado no suman de nuevo)</small></h2>
-      <div class="kpis">${kpi(bonosR.length,'bonos emitidos')}${kpi(nv,'virtuales')}${kpi(nf,'físicos')}${kpi(esc(money(bonoTot)),'ingreso por bonos')}</div></div>`;
+    const noReg=citas.filter(c=>bvPagoTipo(c.pago)&&!bvLinked(c)&&c.estado!=='noasistio'),noRegTot=noReg.reduce((t,c)=>t+num(c.costo),0);
+    h+=`<div class="panel"><h2>Bonos <small class="muted" style="font-weight:500">(el ingreso se cuenta el día de emisión; las citas con un bono registrado no suman de nuevo)</small></h2>
+      <div class="kpis">${kpi(bonosR.length,'bonos emitidos')}${kpi(nv,'virtuales')}${kpi(nf,'físicos')}${kpi(esc(money(bonoTot)),'ingreso por bonos emitidos')}${kpi(noReg.length,'citas con bono no registrado')}${kpi(esc(money(noRegTot)),'ingreso bonos no registrados')}</div>${noReg.length?`<p class="hint" style="margin-top:8px">Las ${noReg.length} cita${noReg.length===1?'':'s'} con bono no registrado se cobran el día de la cita, como un bono aparte. Si en realidad ya existe el bono, abre la cita y elígelo en el campo "Bono" para que no se cuente dos veces.</p>`:''}</div>`;
   }
   let buckets=[];
   if(tipo==='semana'){for(let d=parseISO(ra);iso(d)<=rb;d=addDays(d,1)){const f=iso(d);buckets.push({l:`${DIAS3[d.getDay()]} ${d.getDate()}`,a:f,b:f})}}
@@ -1161,13 +1162,22 @@ function resumenHTML(){
     const m=Math.max(1,...a.map(x=>met==='citas'?x.n:x.ing));
     return `<div class="panel"><h2>${t}</h2>${a.length?`<div class="br h"><span>&nbsp;</span><span class="bb" style="background:none"></span><span class="bv">Citas</span><span class="bv">Ingreso</span></div>`+a.map(x=>`<div class="br" data-tip="${esc(x.k)}: ${x.n} citas · ${esc(money(x.ing))}"><span class="bn">${esc(x.k)}</span><span class="bb"><i style="width:${(met==='citas'?x.n:x.ing)/m*100}%"></i></span><span class="bv">${x.n}</span><span class="bv">${esc(money(x.ing))}</span></div>`).join(''):'<div class="muted">Sin datos en este período.</div>'}</div>`;
   };
+  const pagoRows=()=>{
+    const m=new Map();
+    citas.filter(c=>!bvPagoTipo(c.pago)).forEach(c=>{const k=PAGOS[c.pago]?PAGOS[c.pago].l:'Sin indicar';const o=m.get(k)||{k,n:0,ing:0};o.n++;o.ing+=ingOf(c);m.set(k,o)});
+    const g=k=>m.get(k)||{k,n:0,ing:0};
+    const bf=bonosR.filter(x=>x.tipo!=='virtual'),bv=bonosR.filter(x=>x.tipo==='virtual'),sum=a=>a.reduce((t,x)=>t+num(x.valor),0);
+    const nr=citas.filter(c=>bvPagoTipo(c.pago)&&!bvLinked(c));
+    const ord=[g('Pagado'),g('Por pagar'),{k:'Bono (físicos emitidos)',n:bf.length,ing:sum(bf)},{k:'Bono virtual (emitidos)',n:bv.length,ing:sum(bv)},{k:'Bonos no registrados',n:nr.length,ing:nr.reduce((t,c)=>t+ingOf(c),0)},g('Sin indicar')];
+    return ord.filter(x=>x.n||['Pagado','Por pagar'].includes(x.k));
+  };
   const dow=['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
   h+=`<div class="grid2">
     ${block('Por columna',agg(c=>(recById(c.recursoId)||{nombre:'Sin columna'}).nombre))}
     ${block('Por servicio',agg(c=>{const s=c.servicioId&&srvById(c.servicioId);return s?s.nombre:(c.protocolo||'Sin protocolo')}),8)}
     ${block('Por esteticista',agg(c=>(persById(c.personalId)||{nombre:'Sin asignar'}).nombre))}
     ${block('Por día de la semana',agg(c=>dow[(parseISO(c.fecha).getDay()+6)%7],dow))}
-    ${block('Por estado de pago',[...agg(c=>PAGOS[c.pago]?PAGOS[c.pago].l:'Sin indicar',['Pagado','Por pagar','Bono','Bono virtual','Sin indicar']),{k:'Bonos emitidos (se cobran al emitir)',n:bonosR.length,ing:bonoTot}])}
+    ${block('Por estado de pago',pagoRows())}
   </div>`;
 
   const fl=[];
@@ -2118,7 +2128,7 @@ const BV_W=450,BV_H=760;
 const bvFecha=s=>{if(!s)return'';const [y,m,d]=String(s).split('-').map(Number);return BV_MES[m-1]?`${d} de ${BV_MES[m-1]} de ${y}`:''};
 const bvFecha2=s=>{if(!s)return'';const [y,m,d]=String(s).split('-').map(Number);return BV_MES[m-1]?`${pad(d)} de ${BV_MES[m-1]} de ${y}`:''};
 const bvVig0=()=>{const d=new Date(),dd=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+2);d.setDate(Math.min(dd,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)};
-const bvLinked=c=>!!c.bonoId&&!!bvPagoTipo(c.pago)&&S.bonos.some(b=>b.id===c.bonoId);
+const bvLinked=c=>(!!c.bonoId&&!!bvPagoTipo(c.pago)&&S.bonos.some(b=>b.id===c.bonoId));
 const bvIngCita=c=>c.estado==='noasistio'?0:(bvLinked(c)?0:num(c.costo));
 const bvRet=c=>c.estado==='cancelada'&&c.pago==='pagado'&&!!c.retiene&&!c.reembolso&&num(c.costo)>0;
 const bvPagOK=c=>['pagado','bono','bonovirtual'].includes(c.pago);
