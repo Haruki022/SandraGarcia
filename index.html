@@ -394,6 +394,7 @@ details.tbl td:first-child,details.tbl th:first-child{text-align:left}
 /* bonos */
 .bvc{position:relative;width:450px;height:760px;background-color:var(--bg);color:var(--text);overflow:hidden;font-family:'Montserrat',system-ui,sans-serif;text-align:left;line-height:normal;-webkit-font-smoothing:antialiased}
 .bvc *{box-sizing:border-box}
+.bvdsg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
 .bvbg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
 .bvveil{position:absolute;inset:0;background:var(--bg);opacity:.72;z-index:0}
 .bvdeco{position:absolute;inset:0;pointer-events:none;z-index:0}.bvdeco svg{display:block}
@@ -578,7 +579,7 @@ const festivo=f=>festivosDe(+f.slice(0,4))[f]||null;
 
 /* ───────── estado ───────── */
 const S={
-  tab:'agenda',fecha:todayISO(),servicios:[],pacientes:[],citas:[],avisos:[],facturas:[],ventas:[],bonos:[],cart:[],productos:[],config:defaultConfig(),
+  tab:'agenda',fecha:todayISO(),servicios:[],pacientes:[],citas:[],avisos:[],facturas:[],ventas:[],bonos:[],bdis:[],cart:[],productos:[],config:defaultConfig(),
   ready:{srv:false,pac:false,cfg:false,cit:false,fac:false,prod:false},mode:'',err:null,open:{},
   soloConCitas:false,verCanceladas:false,catQ:'',catCat:'',catInactivos:false,pacQ:'',festYear:new Date().getFullYear(),
   sum:{tipo:'mes',fecha:todayISO(),metric:'citas',rows:null,tok:0,err:false}
@@ -609,7 +610,7 @@ function supaBackend(sb){
   const reg=(col,run)=>{const w={col,run,t:0};w.go=()=>{clearTimeout(w.t);w.t=setTimeout(run,60)};watchers.add(w);run();return()=>{watchers.delete(w);clearTimeout(w.t)}};
   const kick=col=>watchers.forEach(w=>{if(w.col===col)w.go()});
   sb.channel('docs-live').on('postgres_changes',{event:'*',schema:'public',table:'docs'},p=>{const c=(p.new&&p.new.col)||(p.old&&p.old.col);if(c)kick(c);else watchers.forEach(w=>w.go())}).subscribe();
-  setInterval(()=>{if(!document.hidden)watchers.forEach(w=>w.run())},45000);
+  setInterval(()=>{if(!document.hidden)watchers.forEach(w=>w.run())},90000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)watchers.forEach(w=>w.run())});
   return {
     kind:'supabase',
@@ -720,9 +721,9 @@ async function boot(){
   backend.watch('pacientes',null,d=>{S.pacientes=d;S.ready.pac=true;refresh()},onErr);
   backend.watch('avisos',null,d=>{S.avisos=d;refresh()},onErr);
   backend.watch('productos',null,d=>{S.productos=d;S.ready.prod=true;if(S.tab==='productos')renderDyn()},onErr);
-  backend.watch('facturas',null,d=>{S.facturas=d;S.ready.fac=true;if(S.tab==='facturas')renderDyn()},onErr);
+  watchFac(onErr);
+  backend.watch('bonodisenos',null,d=>{S.bdis=d},onErr);
   backend.watch('bonos',null,d=>{S.bonos=d;S.ready.bon=true;if(S.tab==='bonos'||S.tab==='resumen')renderDyn()},onErr);
-  backend.watch('ventas',null,d=>{S.ventas=d;S.ready.ven=true;if(S.tab==='facturas')renderDyn()},onErr);
   backend.watchDoc('config','ajustes',d=>{
     const def=defaultConfig();
     S.config=d?{...def,...clone(d)}:def;
@@ -2232,9 +2233,12 @@ function bvCardHTML(d,o){
   const code=o.code||d.codigo||'0000-0000';
   const fecha=bvFecha(d.fecha),hora=bvHora(d.horaMin);
   const head=tx('headline'),intro=tx('intro'),sub=tx('subtext'),sign=tx('signoff');
-  return `<div class="bvc palette-${pal}">
+  const cus=String(d.diseno||'').startsWith('custom:');
+  const hx=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:'';
+  const st=[['--text',d.cTexto],['--muted',d.cSec],['--primary',d.cAcento]].filter(x=>hx(x[1])).map(x=>x[0]+':'+x[1]).join(';');
+  return `<div class="bvc palette-${pal}" ${st?`style="${st}"`:''}>
   ${o.bg?`<img class="bvbg" src="${o.bg}" alt=""><div class="bvveil"></div>`:''}
-  <div class="bvdeco">${bvDeco(des)}</div>
+  <div class="bvdeco">${cus?'':bvDeco(des)}</div>${cus&&o.dis?`<img class="bvdsg" src="${o.dis}" alt="">`:''}
   <div class="bvct">
    <div class="bvtop">
     <svg width="58" height="34" viewBox="0 0 72 44" fill="none"><path d="M36 4 C28 16, 28 29, 36 39 C44 29, 44 16, 36 4 Z" stroke="var(--primary)" stroke-width="2.6" stroke-linejoin="round"/><path d="M36 39 C24 34, 15 24, 13 12 C23 14, 30 23, 36 39 Z" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round"/><path d="M36 39 C48 34, 57 24, 59 12 C49 14, 42 23, 36 39 Z" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round"/><path d="M36 39 C22 40, 10 35, 5 25 C15 23, 27 28, 36 39 Z" stroke="var(--primary)" stroke-width="2.2" stroke-linejoin="round"/><path d="M36 39 C50 40, 62 35, 67 25 C57 23, 45 28, 36 39 Z" stroke="var(--primary)" stroke-width="2.2" stroke-linejoin="round"/></svg>
@@ -2269,14 +2273,14 @@ function bvCardHTML(d,o){
   </div><div class="bvnum">N.º ${esc(code)}</div></div>`;
 }
 /* imagen JPG del bono */
-async function bvJpg(d,bg){
+async function bvJpg(d,bg,dis){
   if(!window.htmlToImage)throw new Error('No se cargó el generador de imágenes.');
   const host=document.createElement('div');host.style.cssText='position:fixed;left:-10000px;top:0;pointer-events:none';
-  host.innerHTML=bvCardHTML(d,{bg});document.body.appendChild(host);
+  host.innerHTML=bvCardHTML(d,{bg,dis});document.body.appendChild(host);
   try{
     const el=host.firstElementChild;
     try{await document.fonts.ready;await Promise.all(['400 42px "Great Vibes"','700 18px "Playfair Display"','600 18px "Playfair Display"','400 12px Montserrat','500 12px Montserrat','600 12px Montserrat','700 12px Montserrat','italic 500 12px Montserrat'].map(f=>document.fonts.load(f)))}catch(_){}
-    const im=el.querySelector('.bvbg');if(im&&im.decode){try{await im.decode()}catch(_){}}
+    for(const im of el.querySelectorAll('img')){if(im.decode){try{await im.decode()}catch(_){}}}
     const opt={pixelRatio:3,quality:.96,width:BV_W,height:BV_H,backgroundColor:getComputedStyle(el).getPropertyValue('--bg').trim()||'#fff'};
     const fe=document.getElementById('bvfonts');if(fe)opt.fontEmbedCSS=fe.textContent;
     await window.htmlToImage.toJpeg(el,opt); // calentamiento (fuentes/imágenes)
@@ -2284,8 +2288,8 @@ async function bvJpg(d,bg){
   }finally{host.remove()}
 }
 const bvSlug=s=>norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30)||'bono';
-async function bvDownload(b,bg){
-  const url=await bvJpg(b,bg);
+async function bvDownload(b,bg,dis){
+  const url=await bvJpg(b,bg,dis);
   const blob=await (await fetch(url)).blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);setTimeout(()=>URL.revokeObjectURL(a.href),60000);a.download=`bono-sandra-garcia-${bvSlug(b.nombre||b.ritual)}-${bvKey(b.codigo).slice(-4).toLowerCase()}.jpg`;
   document.body.appendChild(a);a.click();a.remove();
 }
@@ -2300,7 +2304,13 @@ function bvLoadBg(id){
     setTimeout(()=>fin(null),9000);
   });
 }
-function bvReadBg(file){
+const bvIsCus=b=>String(b.diseno||'').startsWith('custom:');
+async function bvAssets(b){
+  const bg=b.fondo?await bvLoadBg(b.id):null;
+  const dis=bvIsCus(b)?await bvLoadBg('dis-'+b.diseno.slice(7)):null;
+  return {bg,dis};
+}
+function bvReadBg(file,alpha){
   return new Promise((res,rej)=>{
     const fr=new FileReader();
     fr.onerror=()=>rej(new Error('No se pudo leer la imagen.'));
@@ -2308,7 +2318,7 @@ function bvReadBg(file){
       im.onload=()=>{
         const W=600,H=Math.round(W*BV_H/BV_W),cv=document.createElement('canvas');cv.width=W;cv.height=H;
         const c=cv.getContext('2d'),k=Math.max(W/im.width,H/im.height),w=im.width*k,h=im.height*k;
-        c.drawImage(im,(W-w)/2,(H-h)/2,w,h);res(cv.toDataURL('image/jpeg',.72));
+        c.drawImage(im,(W-w)/2,(H-h)/2,w,h);let u=alpha&&/png|webp|gif/.test(file.type)?cv.toDataURL('image/png'):'';if(!u||u.length>1600000)u=cv.toDataURL('image/jpeg',.78);res(u);
       };im.src=fr.result};
     fr.readAsDataURL(file);
   });
@@ -2334,12 +2344,14 @@ function openBonoGen(ex){
   const old=$('#bgn');if(old)old.remove();
   const G=ex?{...ex}:{tipo:'virtual',codigo:bvNewCode(),diseno:'clasico-zen',paleta:'zen-dorado',nombre:'',ritual:'',servicioId:'',fecha:'',horaMin:null,de:'',vigencia:bvVig0(),valor:0,fechaEmision:todayISO(),...BV_DEF,estado:'activo'};
   if(ex){if(G.vigencia==null)G.vigencia=bvVig0();if(!G.valor&&G.servicioId){const sv=srvById(G.servicioId);if(sv)G.valor=sv.precio||0}if(!G.fechaEmision)G.fechaEmision=todayISO()}
+  let disImg=null;
   let bg=null,bgChanged=false,valTouched=!!(ex&&ex.valor);
   const hh=G.horaMin==null?'':(Math.floor(G.horaMin/60)%12||12),mm=G.horaMin==null?'':G.horaMin%60,ap=G.horaMin==null?'':(G.horaMin<720?'am':'pm');
+  const desPills=()=>Object.entries(BV_DES).map(([k,v])=>`<button type="button" data-gd="${k}" aria-pressed="${k===G.diseno}">${v}</button>`).join('')+S.bdis.map(x=>`<button type="button" data-gd="custom:${esc(x.id)}" aria-pressed="${('custom:'+x.id)===G.diseno}">🖼 ${esc(x.nombre||'Diseño')}</button>`).join('')+`<button type="button" id="g-dnew">＋ Subir diseño</button><input type="file" id="g-dfile" accept="image/*" hidden>`;
   const o=document.createElement('div');o.className='bgn';o.id='bgn';
   o.innerHTML=`<div class="bgh"><b>${ex?'Editar bono virtual':'Nuevo bono virtual'}</b><button class="btn sm" id="g-x" type="button">✕ Cerrar</button></div>
   <div class="bgb"><div class="bgf">
-   <div class="f"><span class="bgl">Diseño</span><div class="bgp" id="g-des">${Object.entries(BV_DES).map(([k,v])=>`<button type="button" data-gd="${k}" aria-pressed="${k===G.diseno}">${v}</button>`).join('')}</div></div>
+   <div class="f"><span class="bgl">Diseño</span><div class="bgp" id="g-des">${desPills()}</div><button type="button" class="btn sm danger" id="g-ddel" hidden style="margin-top:6px;align-self:flex-start">Eliminar este diseño guardado</button><span class="hint">«＋ Subir diseño» crea un diseño nuevo con tu imagen (se guarda para usarlo en otros bonos). Es distinto del fondo de abajo.</span></div>
    <div class="f"><span class="bgl">Paleta</span><div class="bgp" id="g-pal">${Object.entries(BV_PALS).map(([k,v])=>`<button type="button" data-gp="${k}" aria-pressed="${k===G.paleta}"><i style="background:${BV_PPRI[k]};border:2px solid ${BV_PBG[k]};outline:1px solid var(--line)"></i>${v}</button>`).join('')}</div></div>
    <div class="fg">
     <label class="f full">Nombre de quien recibe el bono<input type="text" id="g-nom" value="${esc(G.nombre)}" placeholder="Ej.: María Fernanda" autocomplete="off"></label>
@@ -2352,6 +2364,12 @@ function openBonoGen(ex){
     <label class="f full">Vigente hasta<input type="date" id="g-vig" value="${esc(G.vigencia||'')}"><span class="hint">Por defecto 2 meses desde hoy. Déjalo vacío para no mostrar vigencia.</span></label>
     <label class="f full">Quién lo regala<input type="text" id="g-de" value="${esc(G.de||'')}" placeholder="Ej.: Tu familia" autocomplete="off"></label>
    </div>
+   <details class="bgd"><summary>Colores de las letras (opcional)</summary><div class="fg" style="margin-top:8px">
+    <label class="f">Texto principal<input type="color" id="g-ct" value="${G.cTexto||'#000000'}" ${G.cTexto?'data-set="1"':''}></label>
+    <label class="f">Texto secundario<input type="color" id="g-cs" value="${G.cSec||'#000000'}" ${G.cSec?'data-set="1"':''}></label>
+    <label class="f">Detalles e íconos<input type="color" id="g-ca" value="${G.cAcento||'#000000'}" ${G.cAcento?'data-set="1"':''}></label>
+    <div class="f" style="justify-content:flex-end"><button type="button" class="btn sm" id="g-cr">Restablecer colores</button></div></div>
+    <span class="hint">Principal: nombre, título, ritual. Secundario: párrafos y etiquetas. Detalles: fecha, vigencia, número y adornos.</span></details>
    <details class="bgd"><summary>Textos del bono (opcionales)</summary><div class="fg" style="margin-top:8px">
     <label class="f full">Título<input type="text" id="g-head" value="${esc(G.headline)}"></label>
     <label class="f full">Párrafo introductorio<textarea id="g-intro" rows="3">${esc(G.intro)}</textarea></label>
@@ -2365,28 +2383,42 @@ function openBonoGen(ex){
    <p class="hint" style="text-align:center;margin-top:6px">Número de verificación: <b style="letter-spacing:.06em">${esc(G.codigo)}</b></p></div></div>`;
   document.body.appendChild(o);
   const fit=()=>{const w=$('#g-wrap');if(!w)return;const av=Math.min(w.parentElement.clientWidth,420),k=Math.min(1,av/BV_W);w.style.width=BV_W*k+'px';w.style.height=BV_H*k+'px';$('#g-prev').style.transform=`scale(${k})`};
+  const cv=id=>{const e=$('#'+id);return e&&e.dataset.set==='1'?e.value:''};
   const read=()=>{
     const r=bvRitualVal('g-rit','g-ritc');
     const h=$('#g-hh').value,m=$('#g-mm').value,p=$('#g-ap').value;
     let horaMin=null;if(h!==''&&p){horaMin=((+h%12)+(p==='pm'?12:0))*60+(m===''?0:+m)}
     return {...G,nombre:$('#g-nom').value.trim(),servicioId:r.servicioId,ritual:r.ritual,fecha:$('#g-fecha').value,vigencia:$('#g-vig').value,fechaEmision:$('#g-emi').value||todayISO(),valor:Number($('#g-val').value)||0,horaMin,de:$('#g-de').value.trim(),
-      headline:$('#g-head').value.trim(),intro:$('#g-intro').value.trim(),subtext:$('#g-sub').value.trim(),signoff:$('#g-sign').value.trim()};
+      headline:$('#g-head').value.trim(),intro:$('#g-intro').value.trim(),subtext:$('#g-sub').value.trim(),signoff:$('#g-sign').value.trim(),
+      cTexto:cv('g-ct'),cSec:cv('g-cs'),cAcento:cv('g-ca')};
   };
-  const draw=()=>{Object.assign(G,read());$('#g-prev').innerHTML=bvCardHTML(G,{bg});$('#g-bgx').hidden=!bg;fit()};
+  const draw=()=>{Object.assign(G,read());$('#g-prev').innerHTML=bvCardHTML(G,{bg,dis:disImg});$('#g-bgx').hidden=!bg;$('#g-ddel').hidden=!bvIsCus(G);
+    const cd=$('#g-prev .bvc');if(cd){const cs=getComputedStyle(cd);[['g-ct','--text'],['g-cs','--muted'],['g-ca','--primary']].forEach(([i,v])=>{const e=$('#'+i);if(e.dataset.set!=='1'){const c=cs.getPropertyValue(v).trim();if(/^#[0-9a-f]{6}$/i.test(c))e.value=c}else e.value=G[{'g-ct':'cTexto','g-cs':'cSec','g-ca':'cAcento'}[i]]||e.value})}
+    fit()};
   const err=m=>{const e=$('#g-err');e.textContent=m;e.hidden=false};
   const close=()=>{removeEventListener('resize',fit);document.removeEventListener('keydown',kd,true);o.remove()};
   const kd=e=>{if(e.key==='Escape'&&!$('#codeov')&&!$('#bvask')){e.stopPropagation();close()}};
   document.addEventListener('keydown',kd,true);addEventListener('resize',fit);
-  o.addEventListener('input',e=>{if(e.target.id==='g-val')valTouched=true;if(e.target.type!=='file')draw()});
+  o.addEventListener('input',e=>{if(e.target.type==='color')e.target.dataset.set='1';if(e.target.id==='g-val')valTouched=true;if(e.target.type!=='file')draw()});
   o.addEventListener('change',async e=>{
     if(e.target.id==='g-rit'){$('#g-ritc-w').hidden=e.target.value!=='__otro';const sv=srvById(e.target.value);if(sv&&!valTouched)$('#g-val').value=sv.precio||'';draw();return}
+    if(e.target.id==='g-dfile'){const f=e.target.files[0];if(!f)return;
+      try{const img=await bvReadBg(f,true);const id=uid(),nombre=(f.name.replace(/\.[^.]+$/,'')||'Diseño').slice(0,24);
+        await save('bonofondos','dis-'+id,{img});await save('bonodisenos',id,{nombre,creado:Date.now()});
+        BV_BG['dis-'+id]=img;S.bdis=[...S.bdis.filter(x=>x.id!==id),{id,nombre}];disImg=img;G.diseno='custom:'+id;
+        $('#g-des').innerHTML=desPills();toast('Diseño guardado');draw()}catch(er){err('No se pudo guardar el diseño: '+((er&&(er.message||er.code))||er))}return}
     if(e.target.id==='g-bg'){const f=e.target.files[0];if(!f)return;
       try{bg=await bvReadBg(f);bgChanged=true;draw()}catch(er){err(er.message)}return}
     draw();
   });
-  o.addEventListener('click',e=>{
+  o.addEventListener('click',async e=>{
     const d=e.target.closest('[data-gd]'),p=e.target.closest('[data-gp]');
-    if(d){G.diseno=d.dataset.gd;$$('[data-gd]',o).forEach(b=>b.setAttribute('aria-pressed',b===d));draw()}
+    if(e.target.closest('#g-dnew')){$('#g-dfile').click();return}
+    if(e.target.closest('#g-cr')){$$('input[type=color]',o).forEach(x=>delete x.dataset.set);G.cTexto=G.cSec=G.cAcento='';draw();return}
+    if(e.target.closest('#g-ddel')){
+      if(!(await askCode('Para eliminar este diseño guardado escribe la contraseña de administrador.')))return;
+      const id=G.diseno.slice(7);try{await remove('bonodisenos',id);await remove('bonofondos','dis-'+id).catch(()=>{});delete BV_BG['dis-'+id];S.bdis=S.bdis.filter(x=>x.id!==id);G.diseno='clasico-zen';disImg=null;$('#g-des').innerHTML=desPills();draw();toast('Diseño eliminado')}catch(er){err(errMsg(er))}return}
+    if(d){G.diseno=d.dataset.gd;disImg=null;if(bvIsCus(G)){const id=G.diseno.slice(7);disImg=await bvLoadBg('dis-'+id)}$$('[data-gd]',o).forEach(b=>b.setAttribute('aria-pressed',b.dataset.gd===G.diseno));draw()}
     if(p){G.paleta=p.dataset.gp;$$('[data-gp]',o).forEach(b=>b.setAttribute('aria-pressed',b===p));draw()}
   });
   $('#g-bgx').onclick=()=>{bg=null;bgChanged=true;$('#g-bg').value='';draw()};
@@ -2404,13 +2436,14 @@ function openBonoGen(ex){
       if(bgChanged){if(bg){await save('bonofondos',id,{img:bg})}else{await remove('bonofondos',id).catch(()=>{})}BV_BG[id]=bg}
       else if(!(id in BV_BG)&&bg)BV_BG[id]=bg;
       try{S.bonos=[...S.bonos.filter(b=>b.id!==id),{...data,id}];if(S.tab==='bonos')renderDyn()}catch(e0){console.error('BVUI',e0)}
-      if(dl){toast('Registrado. Generando imagen…');try{await bvDownload(data,bg);toast('Bono registrado y descargado')}catch(er2){console.error('BVJPG',er2);close();openBono(id);toast('Bono registrado, pero no se pudo generar la imagen: '+(er2&&er2.message||er2)+'. Usa «Descargar JPG».');return}}
+      if(dl){toast('Registrado. Generando imagen…');try{await bvDownload(data,bg,disImg);toast('Bono registrado y descargado')}catch(er2){console.error('BVJPG',er2);close();openBono(id);toast('Bono registrado, pero no se pudo generar la imagen: '+(er2&&er2.message||er2)+'. Usa «Descargar JPG».');return}}
       else toast(ex?'Bono guardado':'Bono registrado');
       close();
     }catch(er){busy=false;$('#g-save').disabled=$('#g-dl').disabled=false;console.error('BVSAVE',er);err('No se pudo guardar: '+((er&&(er.message||er.details||er.code))||er))}
   };
   $('#g-save').onclick=()=>go(false);$('#g-dl').onclick=()=>go(true);
   if(ex&&ex.fondo)bvLoadBg(ex.id).then(v=>{if(v&&!bgChanged){bg=v;draw()}});
+  if(ex&&bvIsCus(ex))bvLoadBg('dis-'+ex.diseno.slice(7)).then(v=>{if(v){disImg=v;draw()}});
   draw();
 }
 /* ───────── bono físico ───────── */
@@ -2496,15 +2529,15 @@ function openBono(id){
   <div class="actions"><button class="btn danger sp" id="bv-del">Eliminar</button>${vir?'<button class="btn" id="bv-dl">⬇ Descargar JPG</button>':''}<button class="btn" id="bv-ed">Editar</button><button class="btn" data-close>Cerrar</button></div>`);
   if(vir){
     const th=$('#bv-th');
-    const paint=bg=>{if(!$('#bv-th'))return;th.innerHTML=`<div style="width:${BV_W/2}px;height:${BV_H/2}px"><div style="width:${BV_W}px;height:${BV_H}px;transform:scale(.5);transform-origin:top left">${bvCardHTML(b,{bg})}</div></div>`};
-    paint(BV_BG[b.id]||null);if(b.fondo&&!(b.id in BV_BG))bvLoadBg(b.id).then(v=>{if(v)paint(v)});
+    const paint=(bg,dis)=>{if(!$('#bv-th'))return;th.innerHTML=`<div style="width:${BV_W/2}px;height:${BV_H/2}px"><div style="width:${BV_W}px;height:${BV_H}px;transform:scale(.5);transform-origin:top left">${bvCardHTML(b,{bg,dis})}</div></div>`};
+    paint(BV_BG[b.id]||null,bvIsCus(b)?BV_BG['dis-'+b.diseno.slice(7)]||null:null);bvAssets(b).then(a=>{if(a.bg||a.dis)paint(a.bg,a.dis)});
   }
   $('#bv-st').onclick=async e=>{
     const k=e.target.closest('[data-st]');if(!k||k.dataset.st===(b.estado||'activo'))return;
     try{const nb=await bvSetEstado(b,k.dataset.st);toast('Estado actualizado');openBono(nb.id);if(S.tab==='bonos')renderDyn()}catch(er){showErr(errMsg(er))}
   };
   if(vir)$('#bv-dl').onclick=async ev=>{const t=ev.currentTarget;t.disabled=true;t.textContent='Generando…';
-    try{const bg=b.fondo?await bvLoadBg(b.id):null;await bvDownload(b,bg);toast('Imagen descargada')}catch(er){showErr(er.message||errMsg(er))}
+    try{const a=await bvAssets(b);await bvDownload(b,a.bg,a.dis);toast('Imagen descargada')}catch(er){showErr(er.message||errMsg(er))}
     t.disabled=false;t.textContent='⬇ Descargar JPG'};
   $('#bv-ed').onclick=async()=>{if(!(await askCode('Para editar el bono (incluida su fecha y hora) escribe la contraseña de administrador.')))return;closeModal();vir?openBonoGen(b):openBonoFisico(b)};
   $('#bv-del').onclick=async()=>{
@@ -2588,11 +2621,23 @@ function facEstado(f){
 }
 const facChip=e=>{const col={pag:'var(--ok)',abo:'var(--st-ag)',pen:'var(--warn)',anu:'var(--muted)'}[e.k];return `<span class="pill" style="background:color-mix(in srgb,${col} 16%,var(--surface));color:${col}">${esc(e.l)}${e.k==='abo'?' · saldo '+esc(money(e.saldo)):''}</span>`};
 const facMade=new Set();
+/* facturas y compras: solo los últimos 3 meses (lo anterior se carga con «Ver anteriores») */
+const FAC_CUT=(()=>{const n=new Date();return iso(new Date(n.getFullYear(),n.getMonth()-3,n.getDate()))})();
+let facUn=null,venUn=null,facErr=null;
+function watchFac(onErr){
+  if(onErr)facErr=onErr;
+  try{facUn&&facUn();venUn&&venUn()}catch(_){}
+  const q=S.facAll?null:{where:[['fecha','>=',FAC_CUT]]};
+  facUn=backend.watch('facturas',q,d=>{S.facturas=d;S.ready.fac=true;if(S.tab==='facturas')renderDyn()},facErr);
+  venUn=backend.watch('ventas',q,d=>{S.ventas=d;S.ready.ven=true;if(S.tab==='facturas')renderDyn()},facErr);
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-facall]');if(!b)return;S.facAll=b.dataset.facall==='1';watchFac();renderDyn()});
 async function genFacturas(rows){
   if(!S.ready.fac||!backend)return;
   const d=new Date(),now=d.getHours()*60+d.getMinutes(),hoy=todayISO();
   for(const c of rows){
     if(!['agendado','atendida'].includes(estadoDe(c))||isCall(c))continue;
+    if(c.fecha<FAC_CUT)continue;
     if(!(num(c.costo)>0||c.pago==='bono'||c.pago==='bonovirtual'))continue;
     const listo=c.estado==='atendida'||c.fecha<hoy||(c.fecha===hoy&&now>=Math.max(c.inicio,c.inicio+c.duracion-30));
     const fid='f-'+c.id;
@@ -2603,7 +2648,9 @@ async function genFacturas(rows){
   }
 }
 async function syncFactura(citaId,data){
-  const fx=S.facturas.find(f=>f.citaId===citaId);if(!fx)return;
+  let fx=S.facturas.find(f=>f.citaId===citaId);
+  if(!fx&&data.fecha<FAC_CUT){try{fx=(await backend.get('facturas',{where:[['citaId','=',citaId]]}))[0]}catch(_){}}
+  if(!fx)return;
   await save('facturas',fx.id,{...fx,...facSnap({...data,id:citaId})});
 }
 function facturasHTML(){
@@ -2612,7 +2659,8 @@ function facturasHTML(){
   const fl=S.facturas.filter(f=>!f.eliminada&&est!=='compra'&&(!q||norm(f.paciente+' '+f.numero+' '+f.protocolo).includes(q))&&(!est||(est==='pag'?facEstado(f).k==='pag':['pen','abo'].includes(facEstado(f).k)))).map(f=>({t:'f',f,e:f.emitida||0}));
   const vl=(est===''||est==='pag'||est==='compra')?S.ventas.filter(v=>!q||norm((v.cliente||'')+' '+v.numero+' '+v.items.map(i=>i.nombre).join(' ')).includes(q)).map(v=>({t:'v',v,e:v.emitida||0})):[];
   const list=[...fl,...vl].sort((a,b)=>b.e-a.e);
-  const nota=`<div class="banner" style="margin-bottom:10px"><span>La factura de cada sesión se genera sola, unos 30 minutos antes de que termine (o al marcarla atendida). Las compras de productos se registran desde la pestaña Productos. Son comprobantes internos de referencia: no reemplazan la factura electrónica ante la DIAN.</span></div>`;
+  const rango=S.facAll?`<span class="hint">Mostrando todo el historial. <button class="btn sm" data-facall="0">Solo recientes</button></span>`:`<span class="hint">Mostrando los últimos 3 meses (desde el ${esc(dmy(FAC_CUT))}). <button class="btn sm" data-facall="1">Ver anteriores</button></span>`;
+  const nota=`<div class="banner" style="margin-bottom:10px"><span>La factura de cada sesión se genera sola, unos 30 minutos antes de que termine (o al marcarla atendida). Las compras de productos se registran desde la pestaña Productos. Son comprobantes internos de referencia: no reemplazan la factura electrónica ante la DIAN.</span></div><div style="margin-bottom:10px">${rango}</div>`;
   if(!list.length)return nota+`<div class="empty">${(S.facturas.some(f=>!f.eliminada)||S.ventas.length)?'Ninguna factura coincide con la búsqueda.':'Todavía no hay facturas. Aparecen aquí cuando falten 30 minutos para terminar una sesión con costo, o al registrar una compra de productos.'}</div>`;
   return nota+`<div class="list">${list.slice(0,300).map(x=>{
     if(x.t==='v'){const v=x.v,un=v.items.reduce((a,i)=>a+num(i.cant),0);return `<button class="item" data-venta="${esc(v.id)}"><span class="l"><b>${esc(v.cliente||'Compra de productos')}</b><span>${esc(v.numero)} · ${esc(dmy(v.fecha))} ${hm(v.hora||0)} · ${un} ${un===1?'producto':'productos'} · ${metLabel(v.metodo)}</span></span><span class="r"><span class="pill" style="background:color-mix(in srgb,var(--fest) 16%,var(--surface));color:var(--fest)">Compra</span><strong>${esc(money(v.total))}</strong></span></button>`}
