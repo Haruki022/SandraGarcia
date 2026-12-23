@@ -1821,6 +1821,7 @@ document.addEventListener('change',e=>{
   if(t.id==='yearSel'){gotoYM(+t.value,parseISO(S.fecha).getMonth());renderMain()}
   else if(t.id==='facEst'){S.facEst=t.value;renderDyn()}
   else if(t.id==='prodOrd'){S.prodOrd=t.value;renderDyn()}
+  else if(t.id==='prodStk'){S.prodStk=t.value;renderDyn();const c=$('#prodChips');if(c)c.innerHTML=prodChipsHTML()}
   else if(t.id==='chkSolo'){S.soloConCitas=t.checked;renderDyn()}
   else if(t.id==='chkAlert'){try{localStorage.setItem('agenda-alertas',t.checked?'1':'0')}catch(_){}memOff=!t.checked;if(t.checked)alertTick();else renderAlerts()}
   else if(t.id==='chkCanc'){S.verCanceladas=t.checked;renderDyn()}
@@ -1920,13 +1921,21 @@ function productosShell(){
   return `<section><div class="toolbar">
     <input type="search" class="grow" id="prodQ" placeholder="Buscar por palabras clave: aceite lavanda, crema pies…" value="${esc(S.prodQ||'')}" aria-label="Buscar producto">
     <select id="prodOrd" aria-label="Ordenar"><option value="">Orden de la lista</option><option value="nom" ${S.prodOrd==='nom'?'selected':''}>Nombre A-Z</option><option value="asc" ${S.prodOrd==='asc'?'selected':''}>Precio: menor a mayor</option><option value="desc" ${S.prodOrd==='desc'?'selected':''}>Precio: mayor a menor</option></select>
+    <select id="prodStk" aria-label="Inventario"><option value="">Todo el inventario</option><option value="disp" ${S.prodStk==='disp'?'selected':''}>Disponibles</option><option value="bajo" ${S.prodStk==='bajo'?'selected':''}>Pocas unidades</option><option value="ago" ${S.prodStk==='ago'?'selected':''}>Agotados</option></select>
     <button class="btn" data-act="cart">🛒 Compra <span id="cartn"></span></button>
     <button class="btn pri" data-act="newprod">+ Nuevo producto</button></div>
     <div id="prodChips"></div><div id="dyn"></div><div id="cartbar"></div></section>`;
 }
 const kw=t=>norm(t).replace(/(\d)\s+(ml|g)\b/g,'$1$2').replace(/sc/g,'s').replace(/z/g,'s').replace(/v/g,'b').replace(/h/g,'').replace(/[^a-z0-9ñ ]+/g,' ');
 const kwTokens=q=>kw(q).split(/\s+/).filter(Boolean).map(w=>w.length>3?w.replace(/(es|s)$/,''):w);
+const stockOf=p=>(p.stock===undefined||p.stock===null||p.stock==='')?null:num(p.stock);
+const STOCK_BAJO=3;
+const prodAgot=p=>{const n=stockOf(p);return n!==null&&n<=0};
+const prodBajo=p=>{const n=stockOf(p);return n!==null&&n>0&&n<=STOCK_BAJO};
+const stockPill=p=>{const n=stockOf(p);if(n===null)return '';const [col,t]=n<=0?['var(--bad)','Agotado']:n<=STOCK_BAJO?['var(--warn)',`Quedan ${n}`]:['var(--ok)',`${n} disp.`];return `<span class="pill" style="background:color-mix(in srgb,${col} 16%,var(--surface));color:${col}">${t}</span>`};
+const stockFiltro=p=>{const f=S.prodStk||'';return !f||(f==='ago'&&prodAgot(p))||(f==='bajo'&&prodBajo(p))||(f==='disp'&&!prodAgot(p))};
 const prodMatch=(p,q)=>{
+  if(!stockFiltro(p))return false;
   if(!q)return true;
   const hay=kw([p.nombre,p.codigo,p.contenido,p.grupo,p.sub].join(' '));
   return kwTokens(q).every(w=>hay.includes(w));
@@ -1953,11 +1962,13 @@ function productosHTML(){
   const keyOf=p=>(p.grupo||'Sin categoría')+'\u0001'+(p.sub||'');
   const groups=new Map();
   list.slice().sort((a,b)=>(a.orden||0)-(b.orden||0)).forEach(p=>{const k=keyOf(p);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p)});
-  const row=p=>{const q=(S.cart.find(i=>i.id===p.id)||{}).cant||0;return `<div class="prow"><button class="item" data-prod="${esc(p.id)}"><span class="l"><b>${esc(p.nombre)}</b><span><span class="pcode">${esc(p.codigo||'')}</span>${p.contenido?' · '+esc(p.contenido):''}</span></span><span class="r"><strong>${esc(money(p.precio))}</strong></span></button><button class="addc${q?' on':''}" data-addc="${esc(p.id)}" aria-label="Añadir ${esc(p.nombre)} a la compra" title="Añadir a la compra">${q?'×'+q:'+'}</button></div>`};
+  const row=p=>{const q=(S.cart.find(i=>i.id===p.id)||{}).cant||0;return `<div class="prow"><button class="item" data-prod="${esc(p.id)}"><span class="l"><b>${esc(p.nombre)}</b><span><span class="pcode">${esc(p.codigo||'')}</span>${p.contenido?' · '+esc(p.contenido):''}</span></span><span class="r">${stockPill(p)}<strong>${esc(money(p.precio))}</strong></span></button><button class="addc${q?' on':''}" data-addc="${esc(p.id)}" aria-label="Añadir ${esc(p.nombre)} a la compra" title="${prodAgot(p)?'Agotado':'Añadir a la compra'}"${prodAgot(p)?' disabled style="opacity:.4"':''}>${q?'×'+q:'+'}</button></div>`};
   let h='';
   if(ord){h+=`<div class="list">${list.slice().sort(cmp).map(row).join('')}</div>`}
   else groups.forEach((arr,k)=>{const [gr,sub]=k.split('\u0001');h+=`<div class="list"><h3><span>${esc(gr)}${sub?` <span class="gt">›</span> ${esc(sub)}`:''}</span><small>${arr.length} ${arr.length===1?'producto':'productos'}</small></h3>${arr.map(row).join('')}</div>`});
-  return h+`<p class="muted" style="font-size:12px">${list.length} de ${S.productos.length} productos · ${esc(LISTA_JUST_VIGENCIA)}</p>`;
+  const nAg=S.productos.filter(prodAgot).length,nBa=S.productos.filter(prodBajo).length,nCt=S.productos.filter(p=>stockOf(p)!==null).length;
+  const inv=nCt?` · Inventario: ${nCt} con control, ${nAg} agotado${nAg===1?'':'s'}, ${nBa} con pocas unidades`:'';
+  return h+`<p class="muted" style="font-size:12px">${list.length} de ${S.productos.length} productos${inv} · ${esc(LISTA_JUST_VIGENCIA)}</p>`;
 }
 function openProducto(id){
   const ex=id?S.productos.find(x=>x.id===id):null;
@@ -1970,15 +1981,20 @@ function openProducto(id){
     <label class="f">Costo (COP)<input type="number" id="pr-pre" min="0" step="1000" value="${num(F.precio)}"></label>
     <label class="f">Categoría<input type="text" id="pr-gru" list="dl-gru" value="${esc(F.grupo||'')}" autocomplete="off"></label>
     <label class="f full">Subcategoría (opcional)<input type="text" id="pr-sub" list="dl-sub" value="${esc(F.sub||'')}" autocomplete="off"></label>
+    <label class="f">Cantidad disponible<input type="number" id="pr-stk" min="0" step="1" inputmode="numeric" value="${stockOf(F)===null?'':stockOf(F)}" placeholder="Sin control"></label>
+    <div class="f" style="justify-content:flex-end"><button type="button" class="btn" id="pr-ago">Marcar como agotado</button></div>
+    <p class="hint full" style="grid-column:1/-1;margin:0">Déjala vacía si no llevas inventario de este producto. Con 0 aparece como «Agotado» y no se puede añadir a una compra. Cada compra registrada descuenta las unidades vendidas.</p>
     <datalist id="dl-gru">${grupos.map(x=>`<option value="${esc(x)}"></option>`).join('')}</datalist><datalist id="dl-sub">${subs.map(x=>`<option value="${esc(x)}"></option>`).join('')}</datalist>
    </div><div class="err" id="m-err" hidden></div>
    <div class="actions">${ex?'<button class="btn danger sp" id="m-del">Eliminar</button>':''}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="m-save">Guardar</button></div>`);
+  $('#pr-ago').onclick=()=>{$('#pr-stk').value=0};
   let busy=false;
   $('#m-save').onclick=async()=>{
     const nombre=$('#pr-nom').value.trim();if(!nombre){showErr('Escribe el nombre del producto.');return}
     if(busy)return;busy=true;
     const maxO=Math.max(0,...S.productos.map(p=>p.orden||0));
     const data={...(ex||{}),nombre,codigo:$('#pr-cod').value.trim(),contenido:$('#pr-con').value.trim(),precio:num($('#pr-pre').value),grupo:$('#pr-gru').value.trim()||'Sin categoría',sub:$('#pr-sub').value.trim(),orden:ex?ex.orden:maxO+1,activo:true};
+    {const sv=$('#pr-stk').value.trim();if(sv==='')delete data.stock;else data.stock=Math.max(0,Math.floor(num(sv)))}
     try{await save('productos',ex?ex.id:uid(),data);closeModal();toast('Producto guardado')}catch(e){busy=false;showErr(errMsg(e))}
   };
   armDelete(ex&&(()=>remove('productos',ex.id)),'Producto eliminado');
@@ -1994,6 +2010,8 @@ function cartUI(){
 function addCart(id){
   const p=S.productos.find(x=>x.id===id);if(!p)return;
   const l=S.cart.find(i=>i.id===id);
+  const sk=stockOf(p);
+  if(sk!==null&&((l?l.cant:0)+1>sk)){toast(sk<=0?'Producto agotado':`Solo hay ${sk} disponible${sk===1?'':'s'}`);return}
   if(l)l.cant++;else S.cart.push({id:p.id,codigo:p.codigo||'',nombre:p.nombre,contenido:p.contenido||'',precio:num(p.precio),cant:1});
   renderDyn();
 }
@@ -2025,7 +2043,7 @@ function openCompra(){
   const redo=()=>{$('#cl-box').innerHTML=lines();upd();cartUI();renderDyn()};
   ov.addEventListener('click',e=>{
     const q=e.target.closest('[data-cq]');
-    if(q){const [k,d]=q.dataset.cq.split('|').map(Number),l=S.cart[k];if(l){l.cant=Math.max(1,l.cant+d)}redo();return}
+    if(q){const [k,d]=q.dataset.cq.split('|').map(Number),l=S.cart[k];if(l){let n=Math.max(1,l.cant+d);const pp=S.productos.find(x=>x.id===l.id),sk=pp&&stockOf(pp);if(sk!==null&&sk!==undefined&&n>sk){n=Math.max(1,sk);showErr(`Solo hay ${sk} disponible${sk===1?'':'s'} de ${l.nombre}.`)}l.cant=n}redo();return}
     const x=e.target.closest('[data-cx]');
     if(x){S.cart.splice(+x.dataset.cx,1);redo();return}
     if(e.target.closest('#c-just')){$('#c-rec').value=cartTotal();upd();return}
@@ -2044,11 +2062,12 @@ function openCompra(){
       if(recibido<total){showErr('El monto recibido es menor al total (falta '+money(total-recibido)+').');return}
       vueltas=recibido-total;
     }
+    for(const i of S.cart){const pp=S.productos.find(x=>x.id===i.id),sk=pp&&stockOf(pp);if(sk!==null&&sk!==undefined&&i.cant>sk){showErr(`De «${i.nombre}» solo hay ${sk} disponible${sk===1?'':'s'}.`);return}}
     busy=true;
     const d=new Date(),fecha=todayISO(),hora=d.getHours()*60+d.getMinutes(),id='v-'+uid();
     const v={fecha,hora,emitida:Date.now(),numero:`C-${fecha.replace(/-/g,'')}-${hm(hora).replace(':','')}-${id.slice(-3).toUpperCase()}`,cliente:$('#c-cli').value.trim(),
-      items:S.cart.map(i=>({codigo:i.codigo,nombre:i.nombre,contenido:i.contenido,precio:num(i.precio),cant:i.cant})),total,metodo:ef?'efectivo':'transferencia',recibido,vueltas};
-    try{await save('ventas',id,v);S.cart.length=0;closeModal();cartUI();renderDyn();toast('Compra registrada');openVenta({...v,id})}
+      items:S.cart.map(i=>({pid:i.id,codigo:i.codigo,nombre:i.nombre,contenido:i.contenido,precio:num(i.precio),cant:i.cant})),total,metodo:ef?'efectivo':'transferencia',recibido,vueltas};
+    try{await save('ventas',id,v);for(const i of v.items){const pp=S.productos.find(x=>x.id===i.pid),sk=pp&&stockOf(pp);if(sk!==null&&sk!==undefined){try{await save('productos',pp.id,{...pp,stock:Math.max(0,sk-i.cant)})}catch(e2){console.error('STK',e2)}}}S.cart.length=0;closeModal();cartUI();renderDyn();toast('Compra registrada');openVenta({...v,id})}
     catch(er){busy=false;showErr(errMsg(er))}
   };
 }
@@ -2068,7 +2087,7 @@ function openVenta(v){
   $('#inv-print').onclick=()=>guardarFacturaImagen(v);
   $('#inv-del').onclick=async()=>{
     if(!(await askCode('Para eliminar la compra escribe la contraseña de administrador.')))return;
-    try{await remove('ventas',v.id);closeModal();toast('Compra eliminada')}catch(e){toast(errMsg(e))}
+    try{await remove('ventas',v.id);for(const i of (v.items||[])){if(!i.pid)continue;const pp=S.productos.find(x=>x.id===i.pid),sk=pp&&stockOf(pp);if(sk!==null&&sk!==undefined){try{await save('productos',pp.id,{...pp,stock:sk+num(i.cant)})}catch(e2){console.error('STK',e2)}}}closeModal();toast('Compra eliminada y unidades devueltas al inventario')}catch(e){toast(errMsg(e))}
   };
 }
 async function ventaBlob(v){
@@ -2457,6 +2476,7 @@ function openBonoGen(ex){
       if(bgChanged){if(bg){await save('bonofondos',id,{img:bg})}else{await remove('bonofondos',id).catch(()=>{})}BV_BG[id]=bg}
       else if(!(id in BV_BG)&&bg)BV_BG[id]=bg;
       try{S.bonos=[...S.bonos.filter(b=>b.id!==id),{...data,id}];if(S.tab==='bonos')renderDyn()}catch(e0){console.error('BVUI',e0)}
+      await bvFacturaSafe({...data,id});
       if(dl){toast('Registrado. Generando imagen…');try{await bvDownload(data,bg,disImg);toast('Bono registrado y descargado')}catch(er2){console.error('BVJPG',er2);close();openBono(id);toast('Bono registrado, pero no se pudo generar la imagen: '+(er2&&er2.message||er2)+'. Usa «Descargar JPG».');return}}
       else toast(ex?'Bono guardado':'Bono registrado');
       close();
@@ -2497,7 +2517,7 @@ function openBonoFisico(ex){
       estado:$('#p-est').value,notas:$('#p-notas').value.trim(),creado:G.creado||Date.now(),citas:G.citas||[]};
     if(data.estado==='reclamado'&&!data.reclamadoEn){data.reclamadoEn=Date.now();data.reclamadoPor=''}
     if(data.estado!=='reclamado'&&!(G.reclamadoPor)){delete data.reclamadoEn}
-    try{const id=ex?ex.id:uid();await save('bonos',id,data);try{S.bonos=[...S.bonos.filter(b=>b.id!==id),{...data,id}];if(S.tab==='bonos')renderDyn()}catch(e0){console.error('BVUI',e0)}closeModal();toast(ex?'Bono guardado':'Bono físico registrado')}
+    try{const id=ex?ex.id:uid();await save('bonos',id,data);try{S.bonos=[...S.bonos.filter(b=>b.id!==id),{...data,id}];if(S.tab==='bonos')renderDyn()}catch(e0){console.error('BVUI',e0)}await bvFacturaSafe({...data,id});closeModal();toast(ex?'Bono guardado':'Bono físico registrado')}
     catch(e){busy=false;console.error('BVSAVE',e);showErr('No se pudo guardar: '+((e&&(e.message||e.details||e.code))||e))}
   };
 }
@@ -2563,7 +2583,7 @@ function openBono(id){
   $('#bv-ed').onclick=async()=>{if(!(await askCode('Para editar el bono (incluida su fecha y hora) escribe la contraseña de administrador.')))return;closeModal();vir?openBonoGen(b):openBonoFisico(b)};
   $('#bv-del').onclick=async()=>{
     if(!(await askCode('Para eliminar el bono escribe la contraseña de administrador.')))return;
-    try{await remove('bonos',b.id);if(vir)await remove('bonofondos',b.id).catch(()=>{});S.bonos=S.bonos.filter(x=>x.id!==b.id);closeModal();toast('Bono eliminado');if(S.tab==='bonos')renderDyn()}catch(er){showErr(errMsg(er))}
+    try{await remove('bonos',b.id);try{await bvFactura(b,{anular:true})}catch(_){}if(vir)await remove('bonofondos',b.id).catch(()=>{});S.bonos=S.bonos.filter(x=>x.id!==b.id);closeModal();toast('Bono eliminado');if(S.tab==='bonos')renderDyn()}catch(er){showErr(errMsg(er))}
   };
 }
 /* verificar autenticidad */
@@ -2664,6 +2684,30 @@ document.addEventListener('change',e=>{if(e.target.id==='bonT'){S.bonT=e.target.
 
 /* ───────── facturas ───────── */
 const facSnap=(c)=>{const p=persById(c.personalId);return {citaId:c.id,fecha:c.fecha,inicio:c.inicio,duracion:c.duracion,paciente:nombresCita(c),celular:c.celular||'',protocolo:c.protocolo||'',personal:p?p.nombre:'',costo:num(c.costo),abono:num(c.abono),pago:c.pago||'porpagar',anulada:!['agendado','atendida'].includes(estadoDe(c))}};
+const facDmy=d=>d?`${dmy(d)}/${String(d).slice(0,4)}`:'';
+const facCuando=f=>f.bonoId?[facDmy(f.fecha),f.vigencia?'Válido hasta '+facDmy(f.vigencia):'']:[facDmy(f.fecha),`${hm(f.inicio)}–${hm(f.inicio+f.duracion)}`];
+async function bvFactura(b,opts){
+  opts=opts||{};
+  const fid='f-bono-'+b.id;
+  let fx=S.facturas.find(f=>f.id===fid);
+  if(!fx){try{fx=(await backend.get('facturas',{where:[['bonoId','=',b.id]]})).find(x=>x.bonoId===b.id)}catch(_){}}
+  if(!fx&&!(num(b.valor)>0)&&!opts.anular)return null;
+  if(!fx&&opts.anular)return null;
+  const d=new Date(),virt=b.tipo==='virtual';
+  const fecha=b.fechaEmision||todayISO();
+  const snap={bonoId:b.id,tipoBono:b.tipo,citaId:'',fecha,inicio:d.getHours()*60+d.getMinutes(),duracion:0,
+    paciente:b.de||b.nombre||'',celular:'',protocolo:`Bono ${virt?'virtual':'físico'} · ${b.ritual||'Bono de regalo'}${b.de&&b.nombre?' (para '+b.nombre+')':''}`,
+    vigencia:b.vigencia||'',personal:'',costo:num(b.valor),abono:num(b.valor),pago:'pagado',anulada:!!opts.anular};
+  let doc,nuevo=false;
+  if(fx){doc={...fx,...snap};delete doc.id}
+  else{nuevo=true;doc={...snap,numero:`B-${fecha.replace(/-/g,'')}-${hm(snap.inicio).replace(':','')}-${String(b.id).slice(-3).toUpperCase()}`,emitida:Date.now()}}
+  await save('facturas',fx?fx.id:fid,doc);
+  S.facturas=[...S.facturas.filter(f=>f.id!==(fx?fx.id:fid)),{...doc,id:fx?fx.id:fid}];
+  return nuevo?doc.numero:null;
+}
+async function bvFacturaSafe(b){
+  try{const n=await bvFactura(b);if(n)toast('Factura '+n+' generada')}catch(e){console.error('BVFAC',e);toast('Bono guardado, pero no se pudo crear su factura: '+((e&&(e.message||e.code))||e))}
+}
 function facEstado(f){
   const costo=num(f.costo),ab=num(f.abono);
   if(f.anulada)return {k:'anu',l:'Anulada',saldo:0,ab:0};
@@ -2713,11 +2757,11 @@ function facturasHTML(){
   const vl=(est===''||est==='pag'||est==='compra')?S.ventas.filter(v=>!q||norm((v.cliente||'')+' '+v.numero+' '+v.items.map(i=>i.nombre).join(' ')).includes(q)).map(v=>({t:'v',v,e:v.emitida||0})):[];
   const list=[...fl,...vl].sort((a,b)=>b.e-a.e);
   const rango=S.facAll?`<span class="hint">Mostrando todo el historial. <button class="btn sm" data-facall="0">Solo recientes</button></span>`:`<span class="hint">Mostrando los últimos 3 meses (desde el ${esc(dmy(FAC_CUT))}). <button class="btn sm" data-facall="1">Ver anteriores</button></span>`;
-  const nota=`<div class="banner" style="margin-bottom:10px"><span>La factura de cada sesión se genera sola, unos 30 minutos antes de que termine (o al marcarla atendida). Las compras de productos se registran desde la pestaña Productos. Son comprobantes internos de referencia: no reemplazan la factura electrónica ante la DIAN.</span></div><div style="margin-bottom:10px">${rango}</div>`;
+  const nota=`<div class="banner" style="margin-bottom:10px"><span>La factura de cada sesión se genera sola, unos 30 minutos antes de que termine (o al marcarla atendida). La factura de cada bono se genera al registrarlo. Las compras de productos se registran desde la pestaña Productos. Son comprobantes internos de referencia: no reemplazan la factura electrónica ante la DIAN.</span></div><div style="margin-bottom:10px">${rango}</div>`;
   if(!list.length)return nota+`<div class="empty">${(S.facturas.some(f=>!f.eliminada)||S.ventas.length)?'Ninguna factura coincide con la búsqueda.':'Todavía no hay facturas. Aparecen aquí cuando falten 30 minutos para terminar una sesión con costo, o al registrar una compra de productos.'}</div>`;
   return nota+`<div class="list">${list.slice(0,300).map(x=>{
     if(x.t==='v'){const v=x.v,un=v.items.reduce((a,i)=>a+num(i.cant),0);return `<button class="item" data-venta="${esc(v.id)}"><span class="l"><b>${esc(v.cliente||'Compra de productos')}</b><span>${esc(v.numero)} · ${esc(dmy(v.fecha))} ${hm(v.hora||0)} · ${un} ${un===1?'producto':'productos'} · ${metLabel(v.metodo)}</span></span><span class="r"><span class="pill" style="background:color-mix(in srgb,var(--fest) 16%,var(--surface));color:var(--fest)">Compra</span><strong>${esc(money(v.total))}</strong></span></button>`}
-    const f=x.f,e=facEstado(f);return `<button class="item" data-fac="${esc(f.id)}"><span class="l"><b>${esc(f.paciente||'Sin nombre')}</b><span>${esc(f.numero)} · ${esc(dmy(f.fecha))} ${hm(f.inicio)} · ${esc(f.protocolo||'—')}</span></span><span class="r">${facChip(e)}<strong>${esc(money(f.costo))}</strong></span></button>`}).join('')}</div><p class="muted">${list.length} ${list.length===1?'factura':'facturas'}</p>`;
+    const f=x.f,e=facEstado(f);return `<button class="item" data-fac="${esc(f.id)}"><span class="l"><b>${esc(f.paciente||'Sin nombre')}</b><span>${esc(f.numero)} · ${esc(dmy(f.fecha))}${f.bonoId?'':' '+hm(f.inicio)} · ${esc(f.protocolo||'—')}</span></span><span class="r">${facChip(e)}<strong>${esc(money(f.costo))}</strong></span></button>`}).join('')}</div><p class="muted">${list.length} ${list.length===1?'factura':'facturas'}</p>`;
 }
 async function facturaBlob(f){
   const e=facEstado(f),nom=S.config.centro||'Sandra García';
@@ -2750,15 +2794,15 @@ async function facturaBlob(f){
   // paciente
   let y=ly+130;const ph=f.celular?118:90;
   c.fillStyle='#ecf1f0';rr(M,y,W-2*M,ph,14);c.fill();
-  c.fillStyle=muted;c.font=`600 14px ${FONT}`;c.fillText('PACIENTE',M+20,y+28);
+  c.fillStyle=muted;c.font=`600 14px ${FONT}`;c.fillText(f.bonoId?'CLIENTE':'PACIENTE',M+20,y+28);
   c.fillStyle=ink;c.font=`800 28px ${FONT}`;c.fillText(f.paciente||'—',M+20,y+62);
   if(f.celular){c.fillStyle=muted;c.font=`500 19px ${FONT}`;c.fillText(tel(f.celular),M+20,y+92)}
   y+=ph+30;
   // tabla
-  c.fillStyle=muted;c.font=`700 14px ${FONT}`;c.fillText('PROCEDIMIENTO',M,y);c.fillText('FECHA Y HORA',M+450,y);c.textAlign='right';c.fillText('VALOR',W-M,y);c.textAlign='left';
+  c.fillStyle=muted;c.font=`700 14px ${FONT}`;c.fillText('PROCEDIMIENTO',M,y);c.fillText(f.bonoId?'EMISIÓN Y VIGENCIA':'FECHA Y HORA',M+450,y);c.textAlign='right';c.fillText('VALOR',W-M,y);c.textAlign='left';
   y+=12;c.fillStyle=green;c.fillRect(M,y,W-2*M,3);y+=36;
   c.fillStyle=ink;c.font=`700 22px ${FONT}`;protL.forEach((l,i)=>c.fillText(l,M,y+i*28));
-  c.font=`500 19px ${FONT}`;c.fillText(`${dmy(f.fecha)}/${f.fecha.slice(0,4)}`,M+450,y);c.fillText(`${hm(f.inicio)}–${hm(f.inicio+f.duracion)}`,M+450,y+28);
+  c.font=`500 19px ${FONT}`;{const cu=facCuando(f);c.fillText(cu[0],M+450,y);if(cu[1])c.fillText(cu[1],M+450,y+28)}
   c.textAlign='right';c.font=`700 22px ${FONT}`;c.fillText(money(f.costo),W-M,y);c.textAlign='left';
   let ty=y+(protL.length-1)*28;
   if(f.personal){ty+=30;c.fillStyle=muted;c.font=`500 18px ${FONT}`;c.fillText('Atendió: '+f.personal,M,ty)}
@@ -2803,9 +2847,9 @@ function openFactura(id){
   openModal(`<div class="inv" id="inv">
     <div class="invh"><div class="logo">${brandHTML(nom)}</div><div class="invn"><b>FACTURA</b><span>${esc(f.numero)}</span><span>Emitida: ${fe}</span></div></div>
     <p class="invsub">${esc(nom.trim().split(/\s+/).length>2?nom:nom+' Estética')}</p>
-    <div class="invc"><small>Paciente</small><b>${esc(f.paciente||'—')}</b>${f.celular?`<span>${esc(tel(f.celular))}</span>`:''}</div>
-    <table class="invt"><thead><tr><th>Procedimiento</th><th>Fecha y hora</th><th class="r">Valor</th></tr></thead><tbody>
-     <tr><td><b>${esc(f.protocolo||'Procedimiento')}</b>${f.personal?`<br><span class="muted">Atendió: ${esc(f.personal)}</span>`:''}</td><td>${esc(dmy(f.fecha))}/${f.fecha.slice(0,4)}<br>${hm(f.inicio)}–${hm(f.inicio+f.duracion)}</td><td class="r">${esc(money(f.costo))}</td></tr></tbody></table>
+    <div class="invc"><small>${f.bonoId?'Cliente':'Paciente'}</small><b>${esc(f.paciente||'—')}</b>${f.celular?`<span>${esc(tel(f.celular))}</span>`:''}</div>
+    <table class="invt"><thead><tr><th>${f.bonoId?'Concepto':'Procedimiento'}</th><th>${f.bonoId?'Emisión y vigencia':'Fecha y hora'}</th><th class="r">Valor</th></tr></thead><tbody>
+     <tr><td><b>${esc(f.protocolo||'Procedimiento')}</b>${f.personal?`<br><span class="muted">Atendió: ${esc(f.personal)}</span>`:''}</td><td>${facCuando(f).filter(Boolean).map(esc).join('<br>')}</td><td class="r">${esc(money(f.costo))}</td></tr></tbody></table>
     <div class="invtot"><div><span>Valor total</span><b>${esc(money(f.costo))}</b></div><div><span>Abonado</span><b>${esc(money(e.ab))}</b></div><div class="big"><span>Saldo pendiente</span><b>${esc(money(e.saldo))}</b></div></div>
     <div class="invst">Estado: ${facChip(e)}</div>
     <p class="invfoot">Comprobante interno. No reemplaza la factura electrónica ante la DIAN.</p></div>
