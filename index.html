@@ -260,6 +260,20 @@ details.tbl td:first-child,details.tbl th:first-child{text-align:left}
 #tip{position:fixed;z-index:90;pointer-events:none;background:var(--ink);color:var(--ink-fg);padding:5px 9px;border-radius:7px;font-size:12px;font-weight:600;max-width:260px;box-shadow:var(--shadow)}
 #tip[hidden]{display:none}
 #alert-root:empty{display:none}
+#aviso-root:empty{display:none}
+.avv{position:fixed;inset:0;z-index:99;background:rgba(8,16,20,.62);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.avb{background:var(--surface);border-radius:16px;max-width:460px;width:100%;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4);margin:auto}
+.avc{border-bottom:1px solid var(--line)}.avc:last-of-type{border-bottom:0}
+.avc header{padding:14px 18px;display:flex;gap:10px;align-items:center}
+.avc header h2{margin:0;font-size:21px;line-height:1.2;color:inherit}
+.avc .avt{padding:14px 18px 6px;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.avc .avm{padding:0 18px 12px;font-size:12px;color:var(--muted)}
+.avb>.btn{margin:4px 18px 16px;width:calc(100% - 36px);font-size:16px;padding:12px}
+.avsw{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.avsw label{cursor:pointer}.avsw input[type=radio]{position:absolute;opacity:0}
+.avsw span.sw{display:block;width:34px;height:34px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px var(--line)}
+.avsw input:checked+span.sw{border-color:var(--text);box-shadow:0 0 0 2px var(--surface) inset}
+.avsw input:focus-visible+span.sw{outline:2px solid var(--st-ag);outline-offset:2px}
 .pfv{position:fixed;inset:0;z-index:95;background:#0b1214;color:#e8f0ee;display:flex;flex-direction:column}
 .pfbar{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-left,0px));padding-top:max(8px,env(safe-area-inset-top,0px));background:#121c1f;border-bottom:1px solid #243236;flex:none}
 .pfbar .sp{flex:1}.pfbar b{font-size:15px}.pfn{font-size:13px;color:#9fb3b5;font-variant-numeric:tabular-nums}
@@ -477,6 +491,7 @@ details.tbl td:first-child,details.tbl th:first-child{text-align:left}
       <button data-tab="pacientes">Pacientes</button>
       <button data-tab="ajustes">Ajustes</button>
     </nav>
+    <button class="btn sm" id="avisoBtn" type="button" hidden>📢 Alertas</button>
     <button class="btn sm" id="phoneBtn" type="button" aria-pressed="false">🔒 Ver teléfonos</button>
   </header>
   <div id="banner"></div>
@@ -583,7 +598,7 @@ const festivo=f=>festivosDe(+f.slice(0,4))[f]||null;
 
 /* ───────── estado ───────── */
 const S={
-  tab:'agenda',fecha:todayISO(),servicios:[],pacientes:[],citas:[],avisos:[],facturas:[],ventas:[],bonos:[],bdis:[],cart:[],productos:[],config:defaultConfig(),
+  tab:'agenda',fecha:todayISO(),servicios:[],pacientes:[],citas:[],avisos:[],alertas:[],facturas:[],ventas:[],bonos:[],bdis:[],cart:[],productos:[],config:defaultConfig(),
   ready:{srv:false,pac:false,cfg:false,cit:false,fac:false,prod:false},mode:'',err:null,open:{},
   soloConCitas:false,verCanceladas:false,catQ:'',catCat:'',catInactivos:false,pacQ:'',festYear:new Date().getFullYear(),
   sum:{tipo:'mes',fecha:todayISO(),metric:'citas',rows:null,tok:0,err:false}
@@ -724,6 +739,7 @@ async function boot(){
   backend.watch('servicios',null,d=>{S.servicios=d;S.ready.srv=true;refresh()},onErr);
   backend.watch('pacientes',null,d=>{S.pacientes=d;S.ready.pac=true;refresh()},onErr);
   backend.watch('avisos',null,d=>{S.avisos=d;refresh()},onErr);
+  backend.watch('alertas',null,d=>{S.alertas=d;renderAvisos();if($('#avm'))avModalList()},()=>{});
   backend.watch('productos',null,d=>{S.productos=d;S.ready.prod=true;if(S.tab==='productos')renderDyn()},onErr);
   watchFac(onErr);
   backend.watch('bonodisenos',null,d=>{S.bdis=d},onErr);
@@ -1622,6 +1638,7 @@ const PHONE_MASK='••• ••• ••••';
 const tel=v=>v?(phoneOK()?String(v):PHONE_MASK):'';
 const telAttrs=()=>`type="${phoneOK()?'text':'password'}" inputmode="tel" data-tel autocomplete="${phoneOK()?'off':'new-password'}" name="t${Math.random().toString(36).slice(2,9)}" data-lpignore="true" data-form-type="other" spellcheck="false"`;
 function phoneUI(){
+  const ab=$('#avisoBtn');if(ab)ab.hidden=!IS_ADMIN;
   const b=$('#phoneBtn');if(b){b.textContent=IS_ADMIN?'👤 Administrador':phoneOK()?'🔓 Ocultar teléfonos':'🔒 Ver teléfonos';b.disabled=IS_ADMIN;b.setAttribute('aria-pressed',phoneOK())}
   $$('input[data-tel]').forEach(i=>{i.type=phoneOK()?'text':'password';i.autocomplete=phoneOK()?'off':'new-password'});
   const pq=$('#pacQ');if(pq)pq.placeholder='Buscar por nombre'+(phoneOK()?' o celular':'')+'…';
@@ -1744,6 +1761,7 @@ function clearEjemplos(){
 document.addEventListener('click',e=>{
   const t=e.target;
   if(t.closest('#phoneBtn')){togglePhones();return}
+  if(t.closest('#avisoBtn')){openAvisos();return}
   const tab=t.closest('#tabs button');
   if(tab){S.tab=tab.dataset.tab;renderTabs();renderMain();if(S.tab==='resumen')loadSum();return}
   if(t.closest('#btnClearEj,#btnClearEj2')){clearEjemplos();return}
@@ -2072,6 +2090,24 @@ function openCompra(){
   };
 }
 const metLabel=m=>m==='transferencia'?'Transferencia':'Efectivo';
+function openVentaEdit(v){
+  openModal(`<h2>Editar compra</h2><p class="hint" style="margin-bottom:8px">Aquí se corrige el cliente, la fecha y la forma de pago. Para cambiar productos, elimina la compra y regístrala de nuevo (las unidades vuelven al inventario).</p><div class="fg">
+    <label class="f">Número<input type="text" id="ve-num" value="${esc(v.numero||'')}" autocomplete="off"></label>
+    <label class="f">Fecha<input type="date" id="ve-fec" value="${esc(v.fecha||'')}"></label>
+    <label class="f full">Cliente<input type="text" id="ve-cli" value="${esc(v.cliente||'')}" autocomplete="off"></label>
+    <label class="f">Forma de pago<select id="ve-met"><option value="efectivo" ${v.metodo!=='transferencia'?'selected':''}>Efectivo</option><option value="transferencia" ${v.metodo==='transferencia'?'selected':''}>Transferencia</option></select></label>
+   </div><div class="err" id="m-err" hidden></div>
+   <div class="actions"><button class="btn" id="ve-back">Volver</button><button class="btn pri" id="m-save">Guardar cambios</button></div>`);
+  $('#ve-back').onclick=()=>openVenta(v);
+  $('#m-save').onclick=async()=>{
+    const fec=$('#ve-fec').value;if(!fec){showErr('Elige la fecha.');return}
+    const met=$('#ve-met').value,d={...v};delete d.id;
+    d.numero=$('#ve-num').value.trim()||v.numero;d.fecha=fec;d.cliente=$('#ve-cli').value.trim();d.metodo=met;
+    if(met==='transferencia'){d.recibido=num(v.total);d.vueltas=0}else if(num(d.recibido)<num(v.total)){d.recibido=num(v.total);d.vueltas=0}
+    try{await save('ventas',v.id,d);const nv={...d,id:v.id};S.ventas=[...S.ventas.filter(x=>x.id!==v.id),nv];toast('Compra actualizada');openVenta(nv);if(S.tab==='facturas')renderDyn()}
+    catch(e){showErr(errMsg(e))}
+  };
+}
 function openVenta(v){
   const d=new Date(v.emitida||Date.now()),fe=`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,nom=S.config.centro||'Sandra García';
   openModal(`<div class="inv" id="inv">
@@ -2083,8 +2119,9 @@ function openVenta(v){
     <div class="invtot"><div><span>Total</span><b>${esc(money(v.total))}</b></div><div><span>Forma de pago</span><b>${metLabel(v.metodo)}</b></div>
      ${v.metodo==='efectivo'?`<div><span>Recibido</span><b>${esc(money(v.recibido))}</b></div><div class="big"><span>Vueltas</span><b>${esc(money(v.vueltas))}</b></div>`:''}</div>
     <p class="invfoot">Comprobante interno. No reemplaza la factura electrónica ante la DIAN.</p></div>
-   <div class="actions"><button class="btn danger sp" id="inv-del">Eliminar</button><button class="btn" data-close>Cerrar</button><button class="btn pri" id="inv-print">Imprimir · guardar imagen</button></div>`);
+   <div class="actions"><button class="btn danger sp" id="inv-del">Eliminar</button><button class="btn" id="inv-edit">Editar</button><button class="btn" data-close>Cerrar</button><button class="btn pri" id="inv-print">Imprimir · guardar imagen</button></div>`);
   $('#inv-print').onclick=()=>guardarFacturaImagen(v);
+  $('#inv-edit').onclick=async()=>{if(!(await askCode('Para editar la compra escribe la contraseña de administrador.')))return;openVentaEdit(v)};
   $('#inv-del').onclick=async()=>{
     if(!(await askCode('Para eliminar la compra escribe la contraseña de administrador.')))return;
     try{await remove('ventas',v.id);for(const i of (v.items||[])){if(!i.pid)continue;const pp=S.productos.find(x=>x.id===i.pid),sk=pp&&stockOf(pp);if(sk!==null&&sk!==undefined){try{await save('productos',pp.id,{...pp,stock:sk+num(i.cant)})}catch(e2){console.error('STK',e2)}}}closeModal();toast('Compra eliminada y unidades devueltas al inventario')}catch(e){toast(errMsg(e))}
@@ -2536,7 +2573,7 @@ function bvItem(b){
 }
 function bonosShell(){
   return `<section><div class="toolbar"><input type="search" class="grow" id="bonQ" placeholder="Buscar por nombre, ritual, número o folio…" value="${esc(S.bonQ||'')}" aria-label="Buscar bono"><select id="bonT" aria-label="Tipo"><option value="">Todos</option><option value="virtual" ${S.bonT==='virtual'?'selected':''}>Virtuales</option><option value="fisico" ${S.bonT==='fisico'?'selected':''}>Físicos</option></select>
-   <button class="btn" id="bonVer">🔍 Verificar código</button><button class="btn" id="bonFis">+ Bono físico</button><button class="btn pri" id="bonVir">+ Bono virtual</button></div><div id="dyn"></div></section>`;
+   <button class="btn" id="bonFac" title="Crea la factura de los bonos que aún no la tienen">🧾 Facturar bonos existentes</button><button class="btn" id="bonVer">🔍 Verificar código</button><button class="btn" id="bonFis">+ Bono físico</button><button class="btn pri" id="bonVir">+ Bono virtual</button></div><div id="dyn"></div></section>`;
 }
 function bonosHTML(){
   const q=kwTokens(S.bonQ||''),t=S.bonT||'';
@@ -2674,6 +2711,9 @@ async function syncBono(cid,c){
 /* eventos de la pestaña */
 document.addEventListener('click',e=>{
   const t=e.target;if(!t.closest)return;
+  if(t.id==='bonFac'){
+    t.disabled=true;
+    bvFacturarExistentes().then(r=>{toast(r.n?`${r.n} factura${r.n===1?'':'s'} de bonos generada${r.n===1?'':'s'}`:'Todos los bonos con valor ya tienen factura');if(r.sinValor)setTimeout(()=>toast(`${r.sinValor} bono${r.sinValor===1?'':'s'} sin valor no se facturó`),2600);if(r.fail)setTimeout(()=>toast(`${r.fail} no se pudo facturar`),5200)}).catch(e=>toast(errMsg(e))).finally(()=>{t.disabled=false});return}
   if(t.id==='bonVer'){openBonoVerify();return}
   if(t.id==='bonFis'){openBonoFisico();return}
   if(t.id==='bonVir'){openBonoGen();return}
@@ -2693,17 +2733,24 @@ async function bvFactura(b,opts){
   if(!fx){try{fx=(await backend.get('facturas',{where:[['bonoId','=',b.id]]})).find(x=>x.bonoId===b.id)}catch(_){}}
   if(!fx&&!(num(b.valor)>0)&&!opts.anular)return null;
   if(!fx&&opts.anular)return null;
+  if(fx&&opts.soloNuevas)return null;
   const d=new Date(),virt=b.tipo==='virtual';
-  const fecha=b.fechaEmision||todayISO();
+  const fecha=b.fechaEmision||(b.creado?new Date(b.creado).toLocaleDateString('sv'):todayISO());
   const snap={bonoId:b.id,tipoBono:b.tipo,citaId:'',fecha,inicio:d.getHours()*60+d.getMinutes(),duracion:0,
     paciente:b.de||b.nombre||'',celular:'',protocolo:`Bono ${virt?'virtual':'físico'} · ${b.ritual||'Bono de regalo'}${b.de&&b.nombre?' (para '+b.nombre+')':''}`,
     vigencia:b.vigencia||'',personal:'',costo:num(b.valor),abono:num(b.valor),pago:'pagado',anulada:!!opts.anular};
   let doc,nuevo=false;
-  if(fx){doc={...fx,...snap};delete doc.id}
-  else{nuevo=true;doc={...snap,numero:`B-${fecha.replace(/-/g,'')}-${hm(snap.inicio).replace(':','')}-${String(b.id).slice(-3).toUpperCase()}`,emitida:Date.now()}}
+  if(fx){doc=fx.editada?{...fx,anulada:snap.anulada}:{...fx,...snap};delete doc.id}
+  else{nuevo=true;doc={...snap,numero:`B-${fecha.replace(/-/g,'')}-${hm(snap.inicio).replace(':','')}-${String(b.id).slice(-3).toUpperCase()}`,emitida:b.creado&&opts.soloNuevas?b.creado:Date.now()}}
   await save('facturas',fx?fx.id:fid,doc);
   S.facturas=[...S.facturas.filter(f=>f.id!==(fx?fx.id:fid)),{...doc,id:fx?fx.id:fid}];
   return nuevo?doc.numero:null;
+}
+async function bvFacturarExistentes(){
+  const lst=S.bonos.filter(b=>num(b.valor)>0);
+  let n=0,fail=0;
+  for(const b of lst){try{if(await bvFactura(b,{soloNuevas:true}))n++}catch(e){fail++;console.error('BVFAC',e)}}
+  return {n,fail,total:lst.length,sinValor:S.bonos.length-lst.length};
 }
 async function bvFacturaSafe(b){
   try{const n=await bvFactura(b);if(n)toast('Factura '+n+' generada')}catch(e){console.error('BVFAC',e);toast('Bono guardado, pero no se pudo crear su factura: '+((e&&(e.message||e.code))||e))}
@@ -2748,7 +2795,8 @@ async function syncFactura(citaId,data){
   let fx=S.facturas.find(f=>f.citaId===citaId);
   if(!fx&&data.fecha<FAC_CUT){try{fx=(await backend.get('facturas',{where:[['citaId','=',citaId]]}))[0]}catch(_){}}
   if(!fx)return;
-  await save('facturas',fx.id,{...fx,...facSnap({...data,id:citaId})});
+  const snp=facSnap({...data,id:citaId});
+  await save('facturas',fx.id,fx.editada?{...fx,anulada:snp.anulada}:{...fx,...snp});
 }
 function facturasHTML(){
   if(!S.ready.fac)return `<div class="empty">Cargando facturas…</div>`;
@@ -2839,6 +2887,35 @@ async function guardarFacturaImagen(f){
   }catch(e){toast(errMsg(e))}
   finally{if(b)b.disabled=false}
 }
+function openFacturaEdit(f){
+  const bono=!!f.bonoId,pg=Object.entries(PAGOS).map(([k,v])=>`<option value="${k}" ${f.pago===k?'selected':''}>${esc(v.l)}</option>`).join('');
+  openModal(`<h2>Editar factura</h2><p class="hint" style="margin-bottom:8px">Los cambios solo afectan a esta factura. ${f.editada?'Ya fue editada a mano: no se actualizará sola.':'Al editarla a mano, ya no se actualizará sola con los cambios de la cita.'}</p><div class="fg">
+    <label class="f">Número<input type="text" id="fe-num" value="${esc(f.numero||'')}" autocomplete="off"></label>
+    <label class="f">${bono?'Fecha de emisión':'Fecha'}<input type="date" id="fe-fec" value="${esc(f.fecha||'')}"></label>
+    <label class="f full">${bono?'Cliente':'Paciente'}<input type="text" id="fe-pac" value="${esc(f.paciente||'')}" autocomplete="off"></label>
+    ${bono?'':`<label class="f">Celular<input type="text" id="fe-cel" value="${esc(f.celular||'')}" inputmode="tel" autocomplete="off"></label><label class="f">Atendió<input type="text" id="fe-per" value="${esc(f.personal||'')}" autocomplete="off"></label>`}
+    <label class="f full">${bono?'Concepto':'Procedimiento'}<input type="text" id="fe-pro" value="${esc(f.protocolo||'')}" autocomplete="off"></label>
+    ${bono?`<label class="f">Válido hasta<input type="date" id="fe-vig" value="${esc(f.vigencia||'')}"></label>`:''}
+    <label class="f">Valor total (COP)<input type="number" id="fe-cos" min="0" step="1000" value="${num(f.costo)}"></label>
+    ${bono?'':`<label class="f">Abonado (COP)<input type="number" id="fe-abo" min="0" step="1000" value="${num(f.abono)}"></label><label class="f">Estado de pago<select id="fe-pag">${pg}</select></label>`}
+    ${f.anulada?`<label class="f full" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="fe-anu" checked> Factura anulada</label>`:`<label class="f full" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="fe-anu"> Marcar como anulada</label>`}
+   </div><div class="err" id="m-err" hidden></div>
+   <div class="actions"><button class="btn" id="fe-back">Volver</button><button class="btn pri" id="m-save">Guardar cambios</button></div>`);
+  $('#fe-back').onclick=()=>openFactura(f.id);
+  let busy=false;
+  $('#m-save').onclick=async()=>{
+    if(busy)return;
+    const fec=$('#fe-fec').value;if(!fec){showErr('Elige la fecha.');return}
+    const d={...f};delete d.id;
+    d.numero=$('#fe-num').value.trim()||f.numero;d.fecha=fec;d.paciente=$('#fe-pac').value.trim();d.protocolo=$('#fe-pro').value.trim();d.costo=num($('#fe-cos').value);d.anulada=$('#fe-anu').checked;
+    if(bono){d.vigencia=$('#fe-vig').value;d.abono=d.costo;d.pago='pagado'}
+    else{d.celular=$('#fe-cel').value.trim();d.personal=$('#fe-per').value.trim();d.abono=num($('#fe-abo').value);d.pago=$('#fe-pag').value}
+    d.editada=true;
+    busy=true;
+    try{await save('facturas',f.id,d);S.facturas=[...S.facturas.filter(x=>x.id!==f.id),{...d,id:f.id}];toast('Factura actualizada');openFactura(f.id);if(S.tab==='facturas')renderDyn()}
+    catch(e){busy=false;showErr(errMsg(e))}
+  };
+}
 function openFactura(id){
   const f=S.facturas.find(x=>x.id===id);if(!f)return;
   const e=facEstado(f),nom=S.config.centro||'Sandra García';
@@ -2853,8 +2930,9 @@ function openFactura(id){
     <div class="invtot"><div><span>Valor total</span><b>${esc(money(f.costo))}</b></div><div><span>Abonado</span><b>${esc(money(e.ab))}</b></div><div class="big"><span>Saldo pendiente</span><b>${esc(money(e.saldo))}</b></div></div>
     <div class="invst">Estado: ${facChip(e)}</div>
     <p class="invfoot">Comprobante interno. No reemplaza la factura electrónica ante la DIAN.</p></div>
-   <div class="actions"><button class="btn danger sp" id="inv-del">Eliminar</button><button class="btn" data-close>Cerrar</button><button class="btn pri" id="inv-print">Imprimir · guardar imagen</button></div>`);
+   <div class="actions"><button class="btn danger sp" id="inv-del">Eliminar</button><button class="btn" id="inv-edit">Editar</button><button class="btn" data-close>Cerrar</button><button class="btn pri" id="inv-print">Imprimir · guardar imagen</button></div>`);
   $('#inv-print').onclick=()=>guardarFacturaImagen(f);
+  $('#inv-edit').onclick=async()=>{if(await askCode('Para editar la factura escribe la contraseña de administrador.'))openFacturaEdit(f)};
   $('#inv-del').onclick=async()=>{
     if(!(await askCode('Para eliminar la factura escribe la contraseña de administrador.')))return;
     try{await save('facturas',f.id,{...f,eliminada:true});closeModal();toast('Factura eliminada')}catch(e){toast(errMsg(e))}
@@ -2921,6 +2999,72 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#alert-root .alv'))e.stopImmediatePropagation()},true);
 setInterval(alertTick,20000);
 setTimeout(alertTick,1500);
+
+/* ───────── alertas del administrador (se muestran en todas las cuentas) ───────── */
+const AV_COL=[['#2f78c4','Azul'],['#1b7a50','Verde'],['#e0a100','Amarillo'],['#e8741a','Naranja'],['#c8372d','Rojo'],['#7a4fb5','Morado']];
+const AV_KEY='agenda-avisos-ok';
+const avDone=new Set((()=>{try{return JSON.parse(localStorage.getItem(AV_KEY)||'[]')}catch(_){return[]}})());
+const avRev=a=>a.id+'@'+(a.rev||a.creada||0);
+const avTxt=hex=>{const m=/^#?([0-9a-f]{6})$/i.exec(hex||'');if(!m)return '#fff';const n=parseInt(m[1],16),r=n>>16,g=(n>>8)&255,b=n&255;return (0.299*r+0.587*g+0.114*b)>165?'#1a1a1a':'#fff'};
+const avCol=a=>/^#[0-9a-f]{6}$/i.test(a.color||'')?a.color:'#2f78c4';
+const avVigente=a=>a.activa!==false&&(!a.vence||a.vence>=todayISO());
+let avSig=null;const avBeeped=new Set();
+function renderAvisos(){
+  let root=$('#aviso-root');if(!root){root=document.createElement('div');root.id='aviso-root';document.body.appendChild(root)}
+  const list=(S.alertas||[]).filter(a=>avVigente(a)&&!avDone.has(avRev(a))).sort((a,b)=>(a.creada||0)-(b.creada||0));
+  const sig=list.map(a=>avRev(a)+'|'+a.titulo+'|'+a.contenido+'|'+a.color).join('~');
+  if(sig===avSig)return;avSig=sig;
+  if(!list.length){root.innerHTML='';return}
+  root.innerHTML=`<div class="avv" role="alertdialog" aria-modal="true" aria-label="Aviso"><div class="avb">${list.map(a=>{const c=avCol(a);return `<div class="avc"><header style="background:${c};color:${avTxt(c)}"><span aria-hidden="true" style="font-size:24px">📢</span><h2>${esc(a.titulo||'Aviso')}</h2></header>${a.contenido?`<div class="avt">${esc(a.contenido)}</div>`:''}<div class="avm">${esc(dmyT(a.creada||Date.now()))}${a.vence?' · hasta el '+esc(dmy(a.vence)):''}</div></div>`}).join('')}<button class="btn pri" data-avok="*">Entendido</button></div></div>`;
+  const nuevo=list.filter(a=>!avBeeped.has(avRev(a)));if(nuevo.length){nuevo.forEach(a=>avBeeped.add(avRev(a)));try{alBeep()}catch(_){}}
+  const b=root.querySelector('[data-avok]');if(b)b.focus();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-avok]');if(!b)return;
+  (S.alertas||[]).filter(a=>avVigente(a)&&!avDone.has(avRev(a))).forEach(a=>avDone.add(avRev(a)));
+  try{localStorage.setItem(AV_KEY,JSON.stringify([...avDone].slice(-200)))}catch(_){}
+  avSig=null;renderAvisos();
+});
+function avModalList(){
+  const box=$('#avm');if(!box)return;
+  const l=(S.alertas||[]).slice().sort((a,b)=>(b.creada||0)-(a.creada||0));
+  box.innerHTML=l.length?l.map(a=>{const c=avCol(a),on=avVigente(a);return `<div class="item" style="cursor:default;align-items:center"><span class="l"><b><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${c};margin-right:6px"></span>${esc(a.titulo||'Aviso')}</b><span>${esc((a.contenido||'').slice(0,70))}${(a.contenido||'').length>70?'…':''} · ${on?'<b style="color:var(--ok)">Activa</b>':'Inactiva'}${a.vence?' · hasta '+esc(dmy(a.vence)):''}</span></span><span class="r" style="gap:6px"><button class="btn sm" data-ave="${esc(a.id)}">Editar</button><button class="btn sm" data-avt="${esc(a.id)}">${on?'Desactivar':'Activar'}</button><button class="btn sm danger" data-avx="${esc(a.id)}">Quitar</button></span></div>`}).join(''):'<p class="muted" style="font-size:13px">Todavía no has creado alertas.</p>';
+}
+function openAvisos(ex){
+  const F=ex?{...ex}:{titulo:'',contenido:'',color:AV_COL[0][0],vence:'',activa:true};
+  const cur=avCol(F),pre=AV_COL.some(x=>x[0].toLowerCase()===cur.toLowerCase());
+  openModal(`<h2>Alertas para todas las cuentas</h2>
+   <p class="hint" style="margin-bottom:8px">La alerta aparece en la pantalla de todas las cuentas, igual que el recordatorio de citas, y no se cierra hasta que cada persona pulse «Entendido».</p>
+   <h3 class="bsec" style="margin-top:6px">${ex?'Editar alerta':'Nueva alerta'}</h3><div class="fg">
+   <label class="f full">Título<input type="text" id="av-tit" maxlength="80" value="${esc(F.titulo)}" autocomplete="off" placeholder="Ej.: Reunión hoy a las 5 pm"></label>
+   <label class="f full">Contenido<textarea id="av-con" rows="4" maxlength="800" placeholder="Escribe el mensaje…">${esc(F.contenido)}</textarea></label>
+   <div class="f full">Color<div class="avsw" id="av-col">${AV_COL.map(([h,n])=>`<label title="${n}"><input type="radio" name="avc" value="${h}" ${pre&&h.toLowerCase()===cur.toLowerCase()?'checked':''}><span class="sw" style="background:${h}"></span></label>`).join('')}<label title="Otro color" style="display:flex;gap:6px;align-items:center"><input type="radio" name="avc" value="custom" ${pre?'':'checked'} style="position:static;opacity:1"> Otro <input type="color" id="av-cc" value="${esc(cur)}" style="width:40px;height:32px;padding:0;border:0;background:none"></label></div></div>
+   <label class="f">Mostrar hasta (opcional)<input type="date" id="av-ven" value="${esc(F.vence||'')}"></label>
+   <div class="f full"><div id="av-prev"></div></div></div>
+   <div class="err" id="m-err" hidden></div>
+   <div class="actions"><button class="btn" data-close>Cerrar</button><button class="btn pri" id="av-save">${ex?'Guardar cambios':'Publicar alerta'}</button></div>
+   <h3 class="bsec" style="margin-top:14px">Alertas creadas</h3><div class="list" id="avm"></div>`);
+  avModalList();
+  const getCol=()=>{const r=$('#av-col input:checked');return !r||r.value==='custom'?$('#av-cc').value:r.value};
+  const prev=()=>{const c=getCol();$('#av-prev').innerHTML=`<div class="avc" style="border:1px solid var(--line);border-radius:12px;overflow:hidden"><header style="background:${c};color:${avTxt(c)}"><span aria-hidden="true" style="font-size:22px">📢</span><h2 style="font-size:18px">${esc($('#av-tit').value||'Título de la alerta')}</h2></header>${$('#av-con').value?`<div class="avt">${esc($('#av-con').value)}</div>`:''}<div class="avm">Vista previa</div></div>`};
+  const ov=$('#ov');ov.addEventListener('input',e=>{if(e.target.id==='av-cc'){const r=ov.querySelector('#av-col input[value=custom]');if(r)r.checked=true}prev()});ov.addEventListener('change',prev);prev();
+  ov.addEventListener('click',async e=>{
+    const ed=e.target.closest('[data-ave]');if(ed){const a=S.alertas.find(x=>x.id===ed.dataset.ave);if(a)openAvisos(a);return}
+    const tg=e.target.closest('[data-avt]');if(tg){const a=S.alertas.find(x=>x.id===tg.dataset.avt);if(!a)return;const on=avVigente(a);try{const d={...a,activa:!on,rev:Date.now()};delete d.id;if(!on&&d.vence&&d.vence<todayISO())delete d.vence;await save('alertas',a.id,d);S.alertas=S.alertas.map(x=>x.id===a.id?{...d,id:a.id}:x);avModalList();renderAvisos();toast(on?'Alerta desactivada':'Alerta activada')}catch(er){toast(errMsg(er))}return}
+    const rm=e.target.closest('[data-avx]');if(rm){try{await remove('alertas',rm.dataset.avx);S.alertas=S.alertas.filter(x=>x.id!==rm.dataset.avx);avModalList();renderAvisos();toast('Alerta eliminada')}catch(er){toast(errMsg(er))}return}
+  });
+  let busy=false;
+  $('#av-save').onclick=async()=>{
+    const tit=$('#av-tit').value.trim(),con=$('#av-con').value.trim();
+    if(!tit&&!con){showErr('Escribe un título o un contenido.');return}
+    if(busy)return;busy=true;
+    const id=ex?ex.id:uid(),now=Date.now();
+    const d={...(ex||{}),titulo:tit||'Aviso',contenido:con,color:getCol(),vence:$('#av-ven').value||'',activa:true,creada:ex?ex.creada:now,rev:now,creadaPor:ex?ex.creadaPor:'admin'};
+    if(!d.vence)delete d.vence;delete d.id;
+    try{await save('alertas',id,d);S.alertas=[...S.alertas.filter(x=>x.id!==id),{...d,id}];avDone.delete(avRev({...d,id}));renderAvisos();closeModal();toast(ex?'Alerta actualizada':'Alerta publicada para todas las cuentas')}
+    catch(er){busy=false;showErr(errMsg(er))}
+  };
+}
 
 /* ───────── recordatorio semanal de copia de seguridad (domingos 6 pm) ───────── */
 const BK_KEY='agenda-backup-ok';let bkMem=0,bkOn=false;
